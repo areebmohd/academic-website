@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>School Portal — Sign In</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body class="auth-page">
+  <section class="auth-hero">
+    <div class="hero-brand">
+      <div id="heroLogo" class="hero-logo">MS</div>
+      <span id="heroSchoolName">My School</span>
+    </div>
+
+    <div class="hero-copy">
+      <div id="heroSession" class="hero-pill">Academic Session 2026–27</div>
+      <h1>One smart portal for Students, Teachers &amp; School Admin.</h1>
+      <p>
+        Track daily classroom attendance, monitor school term fees, and manage unit tests &amp; annual exams in one unified workspace.
+      </p>
+
+      <div class="hero-features">
+        <div class="hero-feature">
+          <span class="hero-feature-dot"></span>
+          <span>Live Student Attendance &amp; Subject Logs</span>
+        </div>
+        <div class="hero-feature">
+          <span class="hero-feature-dot"></span>
+          <span>School Fee Payments &amp; Pending Balance Tracking</span>
+        </div>
+        <div class="hero-feature">
+          <span class="hero-feature-dot"></span>
+          <span>Exam Timetable, Appearance &amp; Marks Records</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="heroFooter" class="hero-footer">
+      School Management System &bull; Classes 1 to 12
+    </div>
+  </section>
+
+  <section class="auth-panel">
+    <div class="auth-card">
+      <div class="mode-switch" role="tablist" aria-label="Portal Mode">
+        <button type="button" class="mode-btn active" data-mode="real">Real School</button>
+        <button type="button" class="mode-btn" data-mode="demo">Demo Sandbox</button>
+      </div>
+
+      <div class="auth-header">
+        <h2>Welcome back</h2>
+        <p id="modeSubtitle">Sign in to your live school account (real database)</p>
+      </div>
+
+      <div id="loginError" class="alert alert-error"></div>
+
+      <form id="loginForm">
+        <div class="form-group">
+          <label for="email">School Email</label>
+          <input
+            type="email"
+            id="email"
+            class="form-control"
+            placeholder="name@academy.edu"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input
+            type="password"
+            id="password"
+            class="form-control"
+            placeholder="Enter your password"
+            required
+          />
+        </div>
+
+        <button type="submit" id="loginBtn" class="btn btn-primary btn-full">
+          Sign In to School Portal
+        </button>
+      </form>
+
+      <div id="demoBox" class="demo-box" style="display:none;">
+        <p>Quick Demo Accounts (Sandbox)</p>
+        <div class="demo-buttons">
+          <button type="button" class="btn btn-secondary btn-sm" data-email="student@academy.edu" data-pass="student123">
+            Student
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" data-email="teacher@academy.edu" data-pass="teacher123">
+            Teacher
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" data-email="admin@academy.edu" data-pass="admin123">
+            Admin
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script src="/js/login.js"></script>
+</body>
+</html>
