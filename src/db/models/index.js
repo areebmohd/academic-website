@@ -37,6 +37,7 @@ const User = sequelize.define(
     name: { type: DataTypes.STRING(150), allowNull: false },
     email: { type: DataTypes.STRING(150), allowNull: false, unique: true },
     phone: { type: DataTypes.STRING(40), allowNull: true, unique: true },
+    avatar_path: { type: DataTypes.STRING(500), allowNull: true },
     password_hash: { type: DataTypes.STRING(255), allowNull: false },
     is_active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     token_version: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1 },

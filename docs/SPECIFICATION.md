@@ -47,7 +47,7 @@ Build **ONE codebase** that can be configured and deployed for different institu
 - **Phase 5:** Fees (structures, discounts, payments, PDF receipts, due list & defaulter report)
 - **Phase 6:** Certificates (template with background image + exact coordinate placement + logo + signature, eligibility rules, teacher request / admin approve, single & bulk PDF, QR code + public `/verify/:certId`, re-issue audit)
 - **Phase 7:** Reports, CSV/PDF export, activity log, soft delete, DB backup dump
-- **Phase 8:** Docker (`Dockerfile` + `docker-compose.yml`), `.env.example`, seed scripts (`seed:school`, `seed:tuition`, `seed:college`), VPS deployment guide, update procedure, full README
+- **Phase 8:** Docker (`Dockerfile` + `docker-compose.yml`), `.env.example`, VPS deployment guide, update procedure, full README
 
 ## Acceptance Criteria
 - Same codebase runs as school, tuition, or college only by changing config, with no code change.
@@ -56,4 +56,4 @@ Build **ONE codebase** that can be configured and deployed for different institu
 - A student cannot see another student's marks, fees, or attendance.
 - Certificates generate as PDF with a working QR verification link (`/verify/:certId`).
 - Setup wizard runs once; after that it is locked.
-- App starts with `npm install`, `npm run migrate`, `npm run seed:school` (or `tuition`/`college`), `npm start`.
+- App starts with `npm install`, `npm run migrate`, `npm start`, and configures via the First-Run Setup Wizard.

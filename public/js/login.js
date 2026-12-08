@@ -5,7 +5,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const errorBox = document.getElementById('loginError');
   const successBox = document.getElementById('loginSuccess');
   const loginBtn = document.getElementById('loginBtn');
-  let instituteType = 'school';
+  enhancePasswordInputs(document.body);
 
   try {
     const status = await apiRequest('/api/setup/status');
@@ -16,9 +16,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const cfg = status.config;
     if (cfg) {
-      instituteType = cfg.instituteType || 'school';
       document.title = `${cfg.instituteName} | Sign In`;
-      document.getElementById('heroLogo').textContent = cfg.shortCode || 'MI';
+      const heroLogoEl = document.getElementById('heroLogo');
+      if (heroLogoEl) {
+        if (cfg.logoPath) {
+          heroLogoEl.innerHTML = `<img src="${escapeHtml(cfg.logoPath)}" alt="${escapeHtml(cfg.shortCode || 'Logo')}" style="width:100%;height:100%;object-fit:cover;border-radius:12px;display:block;" />`;
+          heroLogoEl.style.background = 'transparent';
+          heroLogoEl.style.overflow = 'hidden';
+        } else {
+          heroLogoEl.textContent = cfg.shortCode || 'MI';
+        }
+      }
       document.getElementById('heroSchoolName').textContent = cfg.instituteName;
       document.getElementById('heroSession').textContent = `${cfg.labels?.session || 'Session'} ${cfg.academicSession}`;
       document.getElementById('heroFooter').textContent = `${cfg.instituteName} • ${cfg.instituteType.toUpperCase()} Portal`;
@@ -48,19 +56,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     successBox.classList.add('show');
     errorBox.classList.remove('show');
   }
-
-  document.querySelectorAll('.demo-role-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const role = btn.dataset.demoRole;
-      identifierInput.value = `${role}@${instituteType}.edu`;
-      passwordInput.value = 'Password123';
-      document.querySelectorAll('.demo-role-btn').forEach((b) => b.classList.toggle('active', b === btn));
-      const hint = document.getElementById('demoDomainHint');
-      if (hint) hint.textContent = `Filled ${role}`;
-      errorBox.classList.remove('show');
-      loginBtn.focus();
-    });
-  });
 
   loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();

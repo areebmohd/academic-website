@@ -29,6 +29,7 @@ async function requireAuth(req, res, next) {
       name: user.name,
       email: user.email,
       phone: user.phone,
+      avatar_path: user.avatar_path || null,
       roles: roleNames,
       permissions: getPermissionsForRoles(roleNames),
       tokenVersion: user.token_version,

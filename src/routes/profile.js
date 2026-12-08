@@ -25,7 +25,7 @@ const updateProfileSchema = z.object({
 router.get('/', requireAuth, async (req, res, next) => {
   try {
     const user = await User.findByPk(req.authUser.id, {
-      attributes: ['id', 'name', 'email', 'phone', 'is_active'],
+      attributes: ['id', 'name', 'email', 'phone', 'avatar_path', 'is_active'],
       include: [
         {
           model: Student,
@@ -45,6 +45,17 @@ router.get('/', requireAuth, async (req, res, next) => {
     });
 
     return res.json({ profile: user });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/avatar', requireAuth, photoUpload.single('avatar'), async (req, res, next) => {
+  try {
+    if (!req.file) return sendError(res, 400, 'VALIDATION_ERROR', 'Image file is required');
+    const avatar_path = `/uploads/${req.file.filename}`;
+    await User.update({ avatar_path }, { where: { id: req.authUser.id } });
+    return res.json({ avatar_path, message: 'Profile photo updated' });
   } catch (err) {
     return next(err);
   }

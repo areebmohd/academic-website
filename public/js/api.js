@@ -86,3 +86,315 @@ function enhanceFileInputs(root) {
     });
   });
 }
+
+function enhanceSelects(root) {
+  if (!root) return;
+  const chevronSvg = '<svg class="custom-select-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>';
+
+  root.querySelectorAll('select.form-control').forEach((select) => {
+    if (select.dataset.enhanced === '1') return;
+    select.dataset.enhanced = '1';
+
+    const wrapper = document.createElement('div');
+    wrapper.className = select.classList.contains('filter-select')
+      ? 'custom-select filter-select'
+      : 'custom-select';
+    select.parentNode.insertBefore(wrapper, select);
+    wrapper.appendChild(select);
+    select.classList.add('custom-select-native');
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'custom-select-trigger';
+
+    const labelSpan = document.createElement('span');
+    labelSpan.className = 'custom-select-label';
+    trigger.appendChild(labelSpan);
+    trigger.insertAdjacentHTML('beforeend', chevronSvg);
+
+    const menu = document.createElement('div');
+    menu.className = 'custom-select-menu';
+
+    function syncOptions() {
+      const selectedOpt = select.options[select.selectedIndex];
+      labelSpan.textContent = selectedOpt ? selectedOpt.textContent : 'Select...';
+      menu.innerHTML = '';
+
+      Array.from(select.options).forEach((opt) => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        const isSelected = opt.value === select.value;
+        item.className = `custom-select-option${isSelected ? ' selected' : ''}`;
+        item.textContent = opt.textContent;
+        item.addEventListener('click', (e) => {
+          e.stopPropagation();
+          select.value = opt.value;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          syncOptions();
+          wrapper.classList.remove('open');
+        });
+        menu.appendChild(item);
+      });
+    }
+
+    select._syncCustom = syncOptions;
+    select.addEventListener('change', syncOptions);
+    syncOptions();
+    wrapper.appendChild(trigger);
+    wrapper.appendChild(menu);
+
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasOpen = wrapper.classList.contains('open');
+      document.querySelectorAll('.custom-select.open').forEach((el) => el.classList.remove('open'));
+      if (!wasOpen) {
+        const rect = trigger.getBoundingClientRect();
+        const isTime = Boolean(wrapper.closest('.time-picker-row'));
+        const minW = isTime ? 76 : 160;
+        const menuWidth = Math.min(Math.max(rect.width, minW), window.innerWidth - 24);
+        const clampedLeft = Math.max(12, Math.min(rect.left, window.innerWidth - menuWidth - 12));
+        const spaceBelow = window.innerHeight - rect.bottom - 12;
+        const openAbove = spaceBelow < 160 && rect.top > spaceBelow;
+        menu.style.left = `${clampedLeft}px`;
+        menu.style.width = `${menuWidth}px`;
+        if (openAbove) {
+          menu.style.top = 'auto';
+          menu.style.bottom = `${window.innerHeight - rect.top + 6}px`;
+          menu.style.maxHeight = `${Math.min(240, rect.top - 16)}px`;
+        } else {
+          menu.style.bottom = 'auto';
+          menu.style.top = `${rect.bottom + 6}px`;
+          menu.style.maxHeight = `${Math.min(240, Math.max(120, spaceBelow))}px`;
+        }
+        wrapper.classList.add('open');
+      }
+    });
+  });
+}
+
+function closeAllSelects() {
+  document.querySelectorAll('.custom-select.open').forEach((el) => el.classList.remove('open'));
+}
+document.addEventListener('click', closeAllSelects);
+document.addEventListener(
+  'scroll',
+  (e) => {
+    if (e.target && e.target.closest && e.target.closest('.custom-select-menu')) return;
+    closeAllSelects();
+  },
+  true
+);
+
+function enhancePasswordInputs(root) {
+  if (!root) return;
+  const eyeOpen = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const eyeOff = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+
+  root.querySelectorAll('input[type="password"]').forEach((input) => {
+    if (input.dataset.pwEnhanced === '1') return;
+    input.dataset.pwEnhanced = '1';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'pw-wrap';
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pw-toggle-btn';
+    btn.setAttribute('aria-label', 'Show password');
+    btn.innerHTML = eyeOpen;
+
+    btn.addEventListener('click', () => {
+      const showing = input.type === 'text';
+      input.type = showing ? 'password' : 'text';
+      btn.innerHTML = showing ? eyeOpen : eyeOff;
+      btn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+    });
+
+    wrap.appendChild(btn);
+  });
+}
+
+function enhanceDateInputs(root) {
+  if (!root) return;
+  const calSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--muted);flex-shrink:0;"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+  const prevSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>';
+  const nextSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg>';
+  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  const fmtDisplay = (iso) => {
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+    const [y, m, d] = iso.split('-').map(Number);
+    return `${String(d).padStart(2, '0')} ${shortMonths[m - 1]} ${y}`;
+  };
+
+  const toIso = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+  root.querySelectorAll('input[type="date"]').forEach((input) => {
+    if (input.dataset.dateEnhanced === '1') return;
+    input.dataset.dateEnhanced = '1';
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'custom-date';
+    input.parentNode.insertBefore(wrapper, input);
+    wrapper.appendChild(input);
+    input.classList.add('custom-date-native');
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'custom-date-trigger';
+    const labelSpan = document.createElement('span');
+    trigger.appendChild(labelSpan);
+    trigger.insertAdjacentHTML('beforeend', calSvg);
+
+    const popover = document.createElement('div');
+    popover.className = 'custom-date-popover';
+    popover.addEventListener('click', (e) => e.stopPropagation());
+
+    const now = new Date();
+    let viewYear = now.getFullYear();
+    let viewMonth = now.getMonth();
+
+    const syncTrigger = () => {
+      const disp = fmtDisplay(input.value);
+      if (disp) {
+        labelSpan.textContent = disp;
+        labelSpan.className = '';
+      } else {
+        labelSpan.textContent = 'Select date';
+        labelSpan.className = 'custom-date-placeholder';
+      }
+    };
+
+    const renderCalendar = () => {
+      const todayIso = toIso(now.getFullYear(), now.getMonth(), now.getDate());
+      const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+      const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+      const prevDays = new Date(viewYear, viewMonth, 0).getDate();
+
+      let cells = '';
+      for (let i = firstDay - 1; i >= 0; i--) {
+        const d = prevDays - i;
+        const pm = viewMonth === 0 ? 11 : viewMonth - 1;
+        const py = viewMonth === 0 ? viewYear - 1 : viewYear;
+        const iso = toIso(py, pm, d);
+        cells += `<button type="button" class="cal-day muted${iso === input.value ? ' selected' : ''}" data-iso="${iso}">${d}</button>`;
+      }
+      for (let d = 1; d <= daysInMonth; d++) {
+        const iso = toIso(viewYear, viewMonth, d);
+        const cls = ['cal-day'];
+        if (iso === todayIso) cls.push('today');
+        if (iso === input.value) cls.push('selected');
+        cells += `<button type="button" class="${cls.join(' ')}" data-iso="${iso}">${d}</button>`;
+      }
+      const totalCells = firstDay + daysInMonth;
+      const trail = (7 - (totalCells % 7)) % 7;
+      for (let d = 1; d <= trail; d++) {
+        const nm = viewMonth === 11 ? 0 : viewMonth + 1;
+        const ny = viewMonth === 11 ? viewYear + 1 : viewYear;
+        const iso = toIso(ny, nm, d);
+        cells += `<button type="button" class="cal-day muted${iso === input.value ? ' selected' : ''}" data-iso="${iso}">${d}</button>`;
+      }
+
+      popover.innerHTML = `
+        <div class="cal-header">
+          <div class="cal-title">${months[viewMonth]} ${viewYear}</div>
+          <div class="cal-nav-group">
+            <button type="button" class="cal-nav-btn" data-cal-nav="-12" title="Previous year">&laquo;</button>
+            <button type="button" class="cal-nav-btn" data-cal-nav="-1" title="Previous month">${prevSvg}</button>
+            <button type="button" class="cal-nav-btn" data-cal-nav="1" title="Next month">${nextSvg}</button>
+            <button type="button" class="cal-nav-btn" data-cal-nav="12" title="Next year">&raquo;</button>
+          </div>
+        </div>
+        <div class="cal-weekdays"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div>
+        <div class="cal-days">${cells}</div>
+        <div class="cal-footer">
+          <button type="button" class="cal-foot-btn clear" data-cal-clear>Clear</button>
+          <button type="button" class="cal-foot-btn" data-cal-today>Today</button>
+        </div>
+      `;
+
+      popover.querySelectorAll('[data-cal-nav]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const delta = Number(btn.dataset.calNav);
+          const nextDate = new Date(viewYear, viewMonth + delta, 1);
+          viewYear = nextDate.getFullYear();
+          viewMonth = nextDate.getMonth();
+          renderCalendar();
+        });
+      });
+
+      popover.querySelectorAll('[data-iso]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          input.value = btn.dataset.iso;
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+          syncTrigger();
+          wrapper.classList.remove('open');
+        });
+      });
+
+      popover.querySelector('[data-cal-today]')?.addEventListener('click', () => {
+        const t = new Date();
+        input.value = toIso(t.getFullYear(), t.getMonth(), t.getDate());
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        syncTrigger();
+        wrapper.classList.remove('open');
+      });
+
+      popover.querySelector('[data-cal-clear]')?.addEventListener('click', () => {
+        input.value = '';
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        syncTrigger();
+        wrapper.classList.remove('open');
+      });
+    };
+
+    syncTrigger();
+    wrapper.appendChild(trigger);
+    wrapper.appendChild(popover);
+
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasOpen = wrapper.classList.contains('open');
+      closeAllSelects();
+      document.querySelectorAll('.custom-date.open').forEach((el) => el.classList.remove('open'));
+      if (!wasOpen) {
+        if (input.value && /^\d{4}-\d{2}-\d{2}$/.test(input.value)) {
+          const [y, m] = input.value.split('-').map(Number);
+          viewYear = y;
+          viewMonth = m - 1;
+        }
+        renderCalendar();
+        const rect = trigger.getBoundingClientRect();
+        const popW = Math.min(288, window.innerWidth - 24);
+        const clampedLeft = Math.max(12, Math.min(rect.left, window.innerWidth - popW - 12));
+        const spaceBelow = window.innerHeight - rect.bottom - 12;
+        const openAbove = spaceBelow < 320 && rect.top > spaceBelow;
+        popover.style.width = `${popW}px`;
+        popover.style.left = `${clampedLeft}px`;
+        if (openAbove) {
+          popover.style.top = 'auto';
+          popover.style.bottom = `${window.innerHeight - rect.top + 6}px`;
+        } else {
+          popover.style.bottom = 'auto';
+          popover.style.top = `${rect.bottom + 6}px`;
+        }
+        wrapper.classList.add('open');
+      }
+    });
+  });
+}
+
+document.addEventListener('click', () => {
+  document.querySelectorAll('.custom-date.open').forEach((el) => el.classList.remove('open'));
+});
+document.addEventListener(
+  'scroll',
+  (e) => {
+    if (e.target && e.target.closest && e.target.closest('.custom-date-popover')) return;
+    document.querySelectorAll('.custom-date.open').forEach((el) => el.classList.remove('open'));
+  },
+  true
+);

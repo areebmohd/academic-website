@@ -8,10 +8,12 @@ const { validateBody } = require('../middleware/validate');
 const { hasPermission } = require('../auth/permissions');
 const { getEffectiveConfig } = require('../config/instituteConfig');
 const { getPagination, getTeacherAssignedGroupIds } = require('../utils/pagination');
+const { createImageUpload } = require('../utils/upload');
 const { logActivity } = require('../utils/activityLogger');
 const { sendError } = require('../utils/errors');
 
 const router = express.Router();
+const avatarUpload = createImageUpload(2);
 
 const createUserSchema = z.object({
   name: z.string().trim().min(2).max(150),
@@ -61,6 +63,7 @@ function serializeUser(u) {
     name: obj.name,
     email: obj.email,
     phone: obj.phone,
+    avatar_path: obj.avatar_path || null,
     is_active: obj.is_active,
     deleted_at: obj.deleted_at,
     roles: (obj.roles || []).map((r) => r.name),
@@ -176,7 +179,7 @@ router.get('/students', requireAuth, async (req, res, next) => {
     const { rows, count } = await Student.findAndCountAll({
       where: studentWhere,
       include: [
-        { model: User, as: 'user', required: true, attributes: ['id', 'name', 'email', 'phone', 'is_active'] },
+        { model: User, as: 'user', required: true, attributes: ['id', 'name', 'email', 'phone', 'avatar_path', 'is_active'] },
         {
           model: Enrollment,
           as: 'enrollments',
@@ -219,6 +222,10 @@ router.post('/', requireAuth, requirePermission('users:manage'), validateBody(cr
       if (existingPhone) {
         return sendError(res, 409, 'PHONE_EXISTS', 'A user with this phone already exists');
       }
+    }
+
+    if (data.roles.includes('student') && (data.roles.includes('teacher') || data.roles.includes('admin'))) {
+      return sendError(res, 400, 'VALIDATION_ERROR', 'A student account cannot also be assigned teacher or admin roles');
     }
 
     const cfg = await getEffectiveConfig();
@@ -296,11 +303,26 @@ router.post('/', requireAuth, requirePermission('users:manage'), validateBody(cr
 router.put('/:id', requireAuth, requirePermission('users:manage'), validateBody(updateUserSchema), async (req, res, next) => {
   try {
     const user = await User.findByPk(req.params.id, {
-      include: [{ model: Student, as: 'studentProfile' }],
+      include: [
+        { model: Role, as: 'roles', through: { attributes: [] } },
+        { model: Student, as: 'studentProfile' },
+      ],
     });
     if (!user) return sendError(res, 404, 'NOT_FOUND', 'User not found');
 
     const data = req.validatedBody;
+    if (data.roles) {
+      const currentRoles = (user.roles || []).map((r) => r.name);
+      const isCurrentlyStudent = currentRoles.includes('student') || Boolean(user.studentProfile);
+      const wantsStudent = data.roles.includes('student');
+      const wantsStaff = data.roles.includes('teacher') || data.roles.includes('admin');
+      if (isCurrentlyStudent && (wantsStaff || !wantsStudent)) {
+        return sendError(res, 400, 'VALIDATION_ERROR', 'Student accounts cannot be changed to Teacher or Admin');
+      }
+      if (!isCurrentlyStudent && wantsStudent) {
+        return sendError(res, 400, 'VALIDATION_ERROR', 'Teacher or Admin accounts cannot be changed to Student');
+      }
+    }
     await sequelize.transaction(async (t) => {
       await user.update(
         {
@@ -346,6 +368,30 @@ router.put('/:id', requireAuth, requirePermission('users:manage'), validateBody(
       ],
     });
     return res.json({ item: serializeUser(updated), message: 'User updated' });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/users/:id/avatar (Admin edits any user's profile image)
+ */
+router.post('/:id/avatar', requireAuth, requirePermission('users:manage'), avatarUpload.single('avatar'), async (req, res, next) => {
+  try {
+    if (!req.file) return sendError(res, 400, 'VALIDATION_ERROR', 'Image file is required');
+    const user = await User.findByPk(req.params.id);
+    if (!user) return sendError(res, 404, 'NOT_FOUND', 'User not found');
+
+    const avatar_path = `/uploads/${req.file.filename}`;
+    await user.update({ avatar_path });
+    await logActivity({
+      userId: req.authUser.id,
+      action: 'update',
+      entityType: 'user',
+      entityId: user.id,
+      details: { name: updated.name, roles: serializeUser(updated).roles, active: updated.is_active },
+    });
+    return res.json({ avatar_path, message: 'User profile photo updated' });
   } catch (err) {
     return next(err);
   }

@@ -93,11 +93,39 @@ function setHeader(title, subtitle) {
   document.getElementById('pageSubtitle').textContent = subtitle;
 }
 
+function renderAvatarEl(el, user) {
+  if (!el) return;
+  if (user && user.avatar_path) {
+    el.innerHTML = `<img src="${escapeHtml(user.avatar_path)}" alt="${escapeHtml(user.name || 'User')}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;" />`;
+    el.style.overflow = 'hidden';
+    el.style.background = 'transparent';
+  } else {
+    el.textContent = getInitials(user?.name || 'User');
+    el.style.background = '';
+  }
+}
+
+function avatarBadgeHtml(user, size = 30) {
+  if (user && user.avatar_path) {
+    return `<img src="${escapeHtml(user.avatar_path)}" alt="${escapeHtml(user.name || 'User')}" style="width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;flex-shrink:0;border:1px solid var(--border);" />`;
+  }
+  return `<span style="width:${size}px;height:${size}px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:${Math.round(size * 0.38)}px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${escapeHtml(getInitials(user?.name || 'U'))}</span>`;
+}
+
 function applyBranding() {
   if (!state.config) return;
   const c = state.config;
   document.title = `${c.instituteName} | Dashboard`;
-  document.getElementById('schoolBrandLogo').textContent = c.shortCode || 'MI';
+  const logoEl = document.getElementById('schoolBrandLogo');
+  if (logoEl) {
+    if (c.logoPath) {
+      logoEl.innerHTML = `<img src="${escapeHtml(c.logoPath)}" alt="${escapeHtml(c.shortCode || 'Logo')}" style="width:100%;height:100%;object-fit:cover;border-radius:10px;display:block;" />`;
+      logoEl.style.background = 'transparent';
+      logoEl.style.overflow = 'hidden';
+    } else {
+      logoEl.textContent = c.shortCode || 'MI';
+    }
+  }
   document.getElementById('schoolBrandName').textContent = c.instituteName;
   document.getElementById('schoolBrandSession').textContent = `${L('session', 'Session')} ${c.academicSession}`;
   const instBadge = document.getElementById('instituteTypeBadge');
@@ -116,10 +144,16 @@ function openModal(title, bodyHtml, { wide = false } = {}) {
   bodyEl.innerHTML = bodyHtml;
   enhanceSelects(bodyEl);
   enhanceFileInputs(bodyEl);
+  enhancePasswordInputs(bodyEl);
+  enhanceDateInputs(bodyEl);
   modal.classList.add('show');
 }
 
 function closeModal() {
+  if (window._quizTimer) {
+    clearInterval(window._quizTimer);
+    window._quizTimer = null;
+  }
   document.getElementById('appModal')?.classList.remove('show');
 }
 
@@ -194,7 +228,7 @@ const ICONS = {
   attendance: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
   notices: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
   assignments: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/></svg>',
-  quizzes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+  quizzes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 14l2 2 4-4"/></svg>',
   results: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>',
   fees: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>',
   certificates: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"/></svg>',
@@ -628,13 +662,14 @@ async function renderStudentsTab() {
       const grpText = activeEnr?.group ? `${activeEnr.group.name}${activeEnr.group.section ? ` - ${activeEnr.group.section}` : ''}` : 'Unassigned';
       return `
         <tr data-group="${escapeHtml(activeEnr?.group_id || '')}">
-          <td><strong>${escapeHtml(s.user?.name)}</strong></td>
+          <td><div style="display:flex;align-items:center;gap:10px;">${avatarBadgeHtml(s.user)}<strong>${escapeHtml(s.user?.name)}</strong></div></td>
           <td>${escapeHtml(s.roll_number)}</td>
           <td>${escapeHtml(grpText)}</td>
           <td><span class="badge ${s.user?.is_active ? 'badge-success' : 'badge-danger'}">${s.user?.is_active ? 'Active' : 'Disabled'}</span></td>
           <td>
             <div style="display:flex;gap:6px;">
               <button type="button" class="btn btn-secondary btn-sm stu-info-btn" data-id="${s.id}">Info</button>
+              ${canManage ? `<button type="button" class="btn btn-secondary btn-sm stu-photo-btn" data-uid="${s.user?.id}" data-name="${escapeHtml(s.user?.name)}">Photo</button>` : ''}
               ${canManage ? `<button type="button" class="btn btn-secondary btn-sm stu-move-btn" data-id="${s.id}">Promote / Transfer</button>` : ''}
             </div>
           </td>
@@ -685,6 +720,43 @@ async function renderStudentsTab() {
   `;
 
   attachTableFilter('stuTable', 'stuSearch', [{ id: 'stuGroupFilter', attr: 'group' }]);
+
+  document.querySelectorAll('.stu-photo-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const uid = btn.dataset.uid;
+      const stuName = btn.dataset.name || 'Student';
+      const sObj = students.find((x) => String(x.user?.id) === String(uid));
+      openModal(
+        `Photo | ${stuName}`,
+        `
+        <form id="stuPhotoForm" style="display:flex;flex-direction:column;gap:14px;">
+          <div style="display:flex;align-items:center;gap:14px;">
+            ${avatarBadgeHtml(sObj?.user, 56)}
+            <div style="flex:1;">
+              <input name="avatar" type="file" accept="image/png,image/jpeg,image/webp" class="form-control" required />
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" id="cancelStuPhoto" class="btn btn-secondary">Cancel</button>
+            <button type="submit" class="btn btn-primary">Upload Photo</button>
+          </div>
+        </form>
+      `
+      );
+      document.getElementById('cancelStuPhoto')?.addEventListener('click', closeModal);
+      document.getElementById('stuPhotoForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          const resAv = await apiRequest(`/api/users/${uid}/avatar`, { method: 'POST', body: new FormData(e.target) });
+          closeModal();
+          showFeedback(resAv.message);
+          loadActiveTab();
+        } catch (err) {
+          showFeedback(err.message, 'error');
+        }
+      });
+    });
+  });
 
   document.querySelectorAll('.stu-info-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -822,7 +894,7 @@ async function renderUsersTab() {
       const isDeleted = Boolean(u.deleted_at);
       return `
         <tr data-role="${escapeHtml(u.roles.join(','))}">
-          <td><strong>${escapeHtml(u.name)}</strong></td>
+          <td><div style="display:flex;align-items:center;gap:10px;">${avatarBadgeHtml(u)}<strong>${escapeHtml(u.name)}</strong></div></td>
           <td><span class="role-badge">${escapeHtml(u.roles.join(' + '))}</span></td>
           <td>${escapeHtml(u.email)}</td>
           <td>
@@ -915,7 +987,27 @@ async function renderUsersTab() {
     btn.addEventListener('click', () => {
       const u = users.find((x) => x.id === Number(btn.dataset.id));
       if (!u) return;
+      const isStudentAccount = u.roles.includes('student');
+      const roleEditorHtml = isStudentAccount
+        ? `<div class="form-group" style="grid-column:1 / -1;">
+             <label>Role</label>
+             <div><span class="badge badge-info">Student</span> <span style="font-size:12px;color:var(--muted);margin-left:6px;">Student accounts cannot be switched to Teacher or Admin</span></div>
+           </div>`
+        : `<div class="form-group" style="grid-column:1 / -1;">
+             <label>Roles (Teacher / Admin)</label>
+             <div style="display:flex;gap:16px;flex-wrap:wrap;">
+               <label><input type="checkbox" class="edit-role-cb" value="admin" ${u.roles.includes('admin') ? 'checked' : ''} /> Admin</label>
+               <label><input type="checkbox" class="edit-role-cb" value="teacher" ${u.roles.includes('teacher') ? 'checked' : ''} /> Teacher</label>
+             </div>
+           </div>`;
       const html = `
+        <form id="editUserAvatarForm" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px;border-radius:12px;background:#f8fafc;border:1px solid var(--border);margin-bottom:16px;">
+          ${avatarBadgeHtml(u, 48)}
+          <div style="flex:0 1 280px;min-width:190px;">
+            <input name="avatar" type="file" accept="image/png,image/jpeg,image/webp" class="form-control" required />
+          </div>
+          <button type="submit" class="btn btn-secondary btn-sm">Upload Photo</button>
+        </form>
         <form id="editUsrForm" class="form-grid">
           <div class="form-group"><label>Name</label><input name="name" class="form-control" value="${escapeHtml(u.name)}" required /></div>
           <div class="form-group"><label>Email</label><input name="email" type="email" class="form-control" value="${escapeHtml(u.email)}" required /></div>
@@ -927,14 +1019,7 @@ async function renderUsersTab() {
               <option value="false" ${!u.is_active ? 'selected' : ''}>Disabled</option>
             </select>
           </div>
-          <div class="form-group" style="grid-column:1 / -1;">
-            <label>Roles</label>
-            <div style="display:flex;gap:16px;">
-              <label><input type="checkbox" class="edit-role-cb" value="admin" ${u.roles.includes('admin') ? 'checked' : ''} /> Admin</label>
-              <label><input type="checkbox" class="edit-role-cb" value="teacher" ${u.roles.includes('teacher') ? 'checked' : ''} /> Teacher</label>
-              <label><input type="checkbox" class="edit-role-cb" value="student" ${u.roles.includes('student') ? 'checked' : ''} /> Student</label>
-            </div>
-          </div>
+          ${roleEditorHtml}
           <div class="form-group" style="grid-column:1 / -1;">
             <div class="modal-actions">
               <button type="button" id="cancelEditUsr" class="btn btn-secondary">Cancel</button>
@@ -944,11 +1029,28 @@ async function renderUsersTab() {
         </form>
       `;
       openModal('Edit User', html, { wide: true });
+      document.getElementById('editUserAvatarForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          const resUp = await apiRequest(`/api/users/${u.id}/avatar`, { method: 'POST', body: new FormData(e.target) });
+          if (state.user && state.user.id === u.id) {
+            state.user.avatar_path = resUp.avatar_path;
+            renderAvatarEl(document.getElementById('userAvatar'), state.user);
+          }
+          closeModal();
+          showFeedback(resUp.message);
+          loadActiveTab();
+        } catch (err) {
+          showFeedback(err.message, 'error');
+        }
+      });
       document.getElementById('cancelEditUsr')?.addEventListener('click', closeModal);
       document.getElementById('editUsrForm')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         try {
-          const roles = Array.from(document.querySelectorAll('.edit-role-cb:checked')).map((cb) => cb.value);
+          const roles = isStudentAccount
+            ? ['student']
+            : Array.from(document.querySelectorAll('.edit-role-cb:checked')).map((cb) => cb.value);
           if (roles.length === 0) return showFeedback('Select at least one role', 'error');
           const fd = Object.fromEntries(new FormData(e.target).entries());
           fd.is_active = fd.is_active === 'true';
@@ -1259,6 +1361,14 @@ async function renderAccount() {
           <span class="badge badge-success" style="text-transform:capitalize;">${escapeHtml((state.user.roles || []).join(' + '))}</span>
         </div>
       </div>
+      <form id="avatarUploadForm" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px;border-radius:12px;background:#f8fafc;border:1px solid var(--border);margin-bottom:18px;">
+        ${avatarBadgeHtml(p, 56)}
+        <div style="flex:0 1 320px;min-width:220px;">
+          <label style="display:block;font-size:12.5px;font-weight:700;color:var(--text-secondary);margin-bottom:6px;">Account Profile Photo</label>
+          <input name="avatar" type="file" accept="image/png,image/jpeg,image/webp" class="form-control" required />
+        </div>
+        <button type="submit" class="btn btn-secondary btn-sm" style="margin-top:20px;">Update Photo</button>
+      </form>
       <form id="profileForm" class="form-grid">
         <div class="form-group"><label>Full Name</label><input name="name" class="form-control" value="${escapeHtml(p.name)}" required /></div>
         <div class="form-group"><label>Phone</label><input name="phone" class="form-control" value="${escapeHtml(p.phone || '')}" /></div>
@@ -1284,7 +1394,7 @@ async function renderAccount() {
     </div>
 
     <div class="card">
-      <div class="card-header"><h3>Uploaded Documents (ID, Marksheet, Receipts)</h3></div>
+      <div class="card-header"><h3>Personal Documents (ID, Marksheet, Receipts)</h3></div>
       <form id="uploadDocForm" class="form-grid" style="margin-bottom:16px;">
         <div class="form-group"><label>Title</label><input name="title" class="form-control" placeholder="e.g. Student ID Card" required /></div>
         <div class="form-group">
@@ -1317,6 +1427,19 @@ async function renderAccount() {
       <button type="button" id="logoutAllBtn" class="btn btn-danger">Log Out From All Sessions</button>
     </div>
   `;
+
+  document.getElementById('avatarUploadForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const resAv = await apiRequest('/api/profile/avatar', { method: 'POST', body: new FormData(e.target) });
+      state.user.avatar_path = resAv.avatar_path;
+      renderAvatarEl(document.getElementById('userAvatar'), state.user);
+      showFeedback(resAv.message);
+      loadActiveTab();
+    } catch (err) {
+      showFeedback(err.message, 'error');
+    }
+  });
 
   document.getElementById('profileForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1432,6 +1555,14 @@ function renderSettings() {
           <div class="form-group"><label>Phone</label><input name="phone" class="form-control" value="${escapeHtml(c.phone || '')}" /></div>
           <div class="form-group"><label>Email</label><input name="email" type="email" class="form-control" value="${escapeHtml(c.email || '')}" /></div>
           <div class="form-group" style="grid-column:1 / -1;"><label>Address</label><input name="address" class="form-control" value="${escapeHtml(c.address || '')}" /></div>
+          ${
+            c.logoPath || c.signaturePath
+              ? `<div class="form-group" style="grid-column:1 / -1;display:flex;gap:18px;flex-wrap:wrap;align-items:center;">
+                  ${c.logoPath ? `<div><label>Institute Logo</label><img src="${escapeHtml(c.logoPath)}" alt="Institute Logo" style="height:56px;max-width:160px;object-fit:contain;border:1px solid var(--border);border-radius:10px;padding:4px;background:#fff;" /></div>` : ''}
+                  ${c.signaturePath ? `<div><label>Authorized Signature</label><img src="${escapeHtml(c.signaturePath)}" alt="Signature" style="height:56px;max-width:180px;object-fit:contain;border:1px solid var(--border);border-radius:10px;padding:4px;background:#fff;" /></div>` : ''}
+                </div>`
+              : ''
+          }
         </div>
       </div>
 
@@ -1483,102 +1614,6 @@ function renderSettings() {
   });
 }
 
-function enhanceSelects(root) {
-  if (!root) return;
-  const chevronSvg = '<svg class="custom-select-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>';
-
-  root.querySelectorAll('select.form-control').forEach((select) => {
-    if (select.dataset.enhanced === '1') return;
-    select.dataset.enhanced = '1';
-
-    const wrapper = document.createElement('div');
-    wrapper.className = select.classList.contains('filter-select')
-      ? 'custom-select filter-select'
-      : 'custom-select';
-    select.parentNode.insertBefore(wrapper, select);
-    wrapper.appendChild(select);
-    select.classList.add('custom-select-native');
-
-    const trigger = document.createElement('button');
-    trigger.type = 'button';
-    trigger.className = 'custom-select-trigger';
-
-    const labelSpan = document.createElement('span');
-    labelSpan.className = 'custom-select-label';
-    trigger.appendChild(labelSpan);
-    trigger.insertAdjacentHTML('beforeend', chevronSvg);
-
-    const menu = document.createElement('div');
-    menu.className = 'custom-select-menu';
-
-    function syncOptions() {
-      const selectedOpt = select.options[select.selectedIndex];
-      labelSpan.textContent = selectedOpt ? selectedOpt.textContent : 'Select...';
-      menu.innerHTML = '';
-
-      Array.from(select.options).forEach((opt) => {
-        const item = document.createElement('button');
-        item.type = 'button';
-        const isSelected = opt.value === select.value;
-        item.className = `custom-select-option${isSelected ? ' selected' : ''}`;
-        item.textContent = opt.textContent;
-        item.addEventListener('click', (e) => {
-          e.stopPropagation();
-          select.value = opt.value;
-          select.dispatchEvent(new Event('change', { bubbles: true }));
-          syncOptions();
-          wrapper.classList.remove('open');
-        });
-        menu.appendChild(item);
-      });
-    }
-
-    syncOptions();
-    wrapper.appendChild(trigger);
-    wrapper.appendChild(menu);
-
-    trigger.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const wasOpen = wrapper.classList.contains('open');
-      document.querySelectorAll('.custom-select.open').forEach((el) => el.classList.remove('open'));
-      if (!wasOpen) {
-        const rect = trigger.getBoundingClientRect();
-        const isTime = Boolean(wrapper.closest('.time-picker-row'));
-        const minW = isTime ? 76 : 160;
-        const menuWidth = Math.min(Math.max(rect.width, minW), window.innerWidth - 24);
-        const clampedLeft = Math.max(12, Math.min(rect.left, window.innerWidth - menuWidth - 12));
-        const spaceBelow = window.innerHeight - rect.bottom - 12;
-        const openAbove = spaceBelow < 160 && rect.top > spaceBelow;
-        menu.style.left = `${clampedLeft}px`;
-        menu.style.width = `${menuWidth}px`;
-        if (openAbove) {
-          menu.style.top = 'auto';
-          menu.style.bottom = `${window.innerHeight - rect.top + 6}px`;
-          menu.style.maxHeight = `${Math.min(240, rect.top - 16)}px`;
-        } else {
-          menu.style.bottom = 'auto';
-          menu.style.top = `${rect.bottom + 6}px`;
-          menu.style.maxHeight = `${Math.min(240, Math.max(120, spaceBelow))}px`;
-        }
-        wrapper.classList.add('open');
-      }
-    });
-  });
-}
-
-function closeAllSelects() {
-  document.querySelectorAll('.custom-select.open').forEach((el) => el.classList.remove('open'));
-}
-document.addEventListener('click', closeAllSelects);
-document.addEventListener(
-  'scroll',
-  (e) => {
-    if (e.target && e.target.closest && e.target.closest('.custom-select-menu')) return;
-    closeAllSelects();
-  },
-  true
-);
-
 async function renderAttendanceTab() {
   const gLabel = L('group', 'Group');
   const sLabel = L('subject', 'Subject');
@@ -1611,6 +1646,7 @@ async function renderAttendanceTab() {
           <div class="form-group"><label>${escapeHtml(sLabel)} (optional for daily)</label><select id="attSubjectSelect" class="form-control"><option value="">Daily (All)</option>${subjectOpts}</select></div>
           <div class="form-group"><label>Date</label><input id="attDateInput" type="date" class="form-control" value="${today}" /></div>
           <div class="form-group">
+            <label>Email Alert</label>
             <label class="toggle-row" for="attNotifyAbsent">
               <span>Notify absent via email</span>
               <span class="toggle-switch">
@@ -1718,6 +1754,14 @@ async function renderAttendanceTab() {
         return;
       }
 
+      const statusChoices = [
+        { val: 'present', label: 'Present' },
+        { val: 'absent', label: 'Absent' },
+        { val: 'late', label: 'Late' },
+        { val: 'leave', label: 'Leave' },
+      ];
+      const checkIco = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="20 6 9 17 4 12"/></svg>';
+
       listWrap.innerHTML = `
         <table>
           <thead><tr><th>Student</th><th>${escapeHtml(L('rollLabel', 'Roll No'))}</th><th>Status</th></tr></thead>
@@ -1725,16 +1769,20 @@ async function renderAttendanceTab() {
             ${students
               .map(
                 (s) => `
-              <tr data-student-id="${s.id}">
-                <td><strong>${escapeHtml(s.user?.name)}</strong></td>
+              <tr data-student-id="${s.id}" data-status="present">
+                <td><div style="display:flex;align-items:center;gap:10px;">${avatarBadgeHtml(s.user)}<strong>${escapeHtml(s.user?.name)}</strong></div></td>
                 <td>${escapeHtml(s.roll_number)}</td>
                 <td>
-                  <select class="form-control bulk-stu-status" style="min-width:130px;max-width:160px;">
-                    <option value="present" selected>Present</option>
-                    <option value="absent">Absent</option>
-                    <option value="late">Late</option>
-                    <option value="leave">Leave</option>
-                  </select>
+                  <div class="att-status-group">
+                    ${statusChoices
+                      .map(
+                        (opt) => `
+                      <button type="button" class="att-opt-btn${opt.val === 'present' ? ' active' : ''}" data-val="${opt.val}">
+                        ${opt.val === 'present' ? checkIco : ''}${opt.label}
+                      </button>`
+                      )
+                      .join('')}
+                  </div>
                 </td>
               </tr>`
               )
@@ -1742,17 +1790,38 @@ async function renderAttendanceTab() {
           </tbody>
         </table>
       `;
+
+      const setRowStatus = (tr, val) => {
+        tr.dataset.status = val;
+        tr.querySelectorAll('.att-opt-btn').forEach((btn) => {
+          const isAct = btn.dataset.val === val;
+          btn.classList.toggle('active', isAct);
+          const lbl = statusChoices.find((c) => c.val === btn.dataset.val)?.label || btn.dataset.val;
+          btn.innerHTML = `${isAct ? checkIco : ''}${lbl}`;
+        });
+      };
+
+      listWrap.querySelectorAll('.att-opt-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tr = btn.closest('tr[data-student-id]');
+          if (tr) setRowStatus(tr, btn.dataset.val);
+        });
+      });
+
+      listWrap._setAllStatus = (val) => {
+        listWrap.querySelectorAll('tr[data-student-id]').forEach((tr) => setRowStatus(tr, val));
+      };
     }
 
     await loadGroupStudents();
     groupSel?.addEventListener('change', loadGroupStudents);
 
     document.getElementById('bulkAllPresent')?.addEventListener('click', () => {
-      listWrap.querySelectorAll('.bulk-stu-status').forEach((sel) => { sel.value = 'present'; });
+      listWrap._setAllStatus?.('present');
     });
 
     document.getElementById('bulkAllAbsent')?.addEventListener('click', () => {
-      listWrap.querySelectorAll('.bulk-stu-status').forEach((sel) => { sel.value = 'absent'; });
+      listWrap._setAllStatus?.('absent');
     });
 
     document.getElementById('saveBulkAttBtn')?.addEventListener('click', async () => {
@@ -1763,7 +1832,7 @@ async function renderAttendanceTab() {
 
       const entries = Array.from(listWrap.querySelectorAll('tr[data-student-id]')).map((tr) => ({
         student_id: Number(tr.dataset.studentId),
-        status: tr.querySelector('.bulk-stu-status').value,
+        status: tr.dataset.status || 'present',
       }));
 
       if (entries.length === 0) return showFeedback('No students to mark', 'error');
@@ -1879,6 +1948,7 @@ async function renderNoticesTab() {
       try {
         await apiRequest('/api/notices', { method: 'POST', body: new FormData(e.target) });
         showFeedback('Notice published');
+        refreshNotifications();
         loadActiveTab();
       } catch (err) {
         showFeedback(err.message, 'error');
@@ -1890,6 +1960,7 @@ async function renderNoticesTab() {
     btn.addEventListener('click', async () => {
       try {
         await apiRequest(`/api/notices/${btn.dataset.id}/read`, { method: 'POST' });
+        refreshNotifications();
         loadActiveTab();
       } catch (err) {
         showFeedback(err.message, 'error');
@@ -1903,6 +1974,7 @@ async function renderNoticesTab() {
         try {
           await apiRequest(`/api/notices/${btn.dataset.id}`, { method: 'DELETE' });
           showFeedback('Notice deleted');
+          refreshNotifications();
           loadActiveTab();
         } catch (err) {
           showFeedback(err.message, 'error');
@@ -2081,16 +2153,22 @@ async function renderQuizzesTab() {
   const createCard = canManage
     ? `
       <div class="card">
-        <div class="card-header"><h3>Quick Quiz Builder (MCQ)</h3></div>
-        <form id="createQuizForm" class="form-grid">
-          <div class="form-group"><label>${escapeHtml(gLabel)}</label><select name="group_id" class="form-control" required>${gOpts}</select></div>
-          <div class="form-group"><label>${escapeHtml(sLabel)}</label><select name="subject_id" class="form-control" required>${sOpts}</select></div>
-          <div class="form-group"><label>Quiz Title</label><input name="title" class="form-control" required /></div>
-          <div class="form-group"><label>Time Limit (mins)</label><input name="time_limit_minutes" type="number" class="form-control" value="15" min="1" required /></div>
-          <div class="form-group" style="grid-column:1 / -1;"><label>Question 1 Prompt</label><input name="q_prompt" class="form-control" placeholder="e.g. What is 2 + 2?" required /></div>
-          <div class="form-group"><label>Options (comma-separated)</label><input name="q_options" class="form-control" placeholder="2,3,4,5" required /></div>
-          <div class="form-group"><label>Correct Option</label><input name="q_correct" class="form-control" placeholder="4" required /></div>
-          <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Create Quiz</button></div>
+        <div class="card-header">
+          <h3>Quiz Builder (MCQ)</h3>
+          <span class="badge badge-info">Click A/B/C/D to mark correct answer</span>
+        </div>
+        <form id="createQuizForm">
+          <div class="form-grid" style="margin-bottom:16px;">
+            <div class="form-group"><label>${escapeHtml(gLabel)}</label><select name="group_id" class="form-control" required>${gOpts}</select></div>
+            <div class="form-group"><label>${escapeHtml(sLabel)}</label><select name="subject_id" class="form-control" required>${sOpts}</select></div>
+            <div class="form-group"><label>Quiz Title</label><input name="title" class="form-control" placeholder="e.g. Algebra Practice Quiz" required /></div>
+            <div class="form-group"><label>Time Limit (mins)</label><input name="time_limit_minutes" type="number" class="form-control" value="15" min="1" required /></div>
+          </div>
+          <div id="quizQuestionsWrap"></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-top:14px;">
+            <button type="button" id="addQuizQBtn" class="btn btn-secondary btn-sm">+ Add Another Question</button>
+            <button type="submit" class="btn btn-primary">Create Quiz</button>
+          </div>
         </form>
       </div>
     `
@@ -2108,7 +2186,7 @@ async function renderQuizzesTab() {
           ${
             canManage
               ? `<span class="badge badge-info">Active</span>`
-              : `<button type="button" class="btn btn-primary btn-sm attempt-quiz-btn" data-id="${q.id}">Attempt / View</button>`
+              : `<button type="button" class="btn btn-primary btn-sm attempt-quiz-btn" data-id="${q.id}">Attempt</button>`
           }
         </td>
       </tr>`
@@ -2129,10 +2207,84 @@ async function renderQuizzesTab() {
   `;
 
   if (canManage) {
+    const qWrap = document.getElementById('quizQuestionsWrap');
+
+    const renumberQuestions = () => {
+      qWrap.querySelectorAll('.quiz-q-card').forEach((card, idx) => {
+        const titleEl = card.querySelector('.quiz-q-num');
+        if (titleEl) titleEl.textContent = `Question ${idx + 1}`;
+        const remBtn = card.querySelector('.remove-quiz-q');
+        if (remBtn) remBtn.style.display = qWrap.querySelectorAll('.quiz-q-card').length > 1 ? 'inline-flex' : 'none';
+      });
+    };
+
+    const addQuestionCard = () => {
+      const card = document.createElement('div');
+      card.className = 'quiz-q-card';
+      card.dataset.correctIdx = '0';
+      card.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+          <strong class="quiz-q-num" style="font-size:13.5px;color:var(--primary);">Question</strong>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <label style="font-size:12px;color:var(--muted);font-weight:600;">Marks</label>
+            <input type="number" class="form-control quiz-q-marks" value="1" min="1" style="width:74px;padding:6px 8px;" />
+            <button type="button" class="btn btn-danger btn-sm remove-quiz-q">Remove</button>
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <input type="text" class="form-control quiz-q-prompt" placeholder="Enter question (text or numbers)" required />
+        </div>
+        <div class="quiz-opt-grid">
+          ${['A', 'B', 'C', 'D']
+            .map(
+              (ltr, idx) => `
+            <div class="quiz-opt-row">
+              <button type="button" class="quiz-opt-pick${idx === 0 ? ' active' : ''}" data-idx="${idx}" title="Mark option ${ltr} as correct">${ltr}</button>
+              <input type="text" class="form-control quiz-q-opt" data-idx="${idx}" placeholder="Option ${ltr} (text or number)" required />
+            </div>`
+            )
+            .join('')}
+        </div>
+      `;
+
+      card.querySelectorAll('.quiz-opt-pick').forEach((pickBtn) => {
+        pickBtn.addEventListener('click', () => {
+          card.dataset.correctIdx = pickBtn.dataset.idx;
+          card.querySelectorAll('.quiz-opt-pick').forEach((b) => b.classList.toggle('active', b === pickBtn));
+        });
+      });
+
+      card.querySelector('.remove-quiz-q')?.addEventListener('click', () => {
+        card.remove();
+        renumberQuestions();
+      });
+
+      qWrap.appendChild(card);
+      renumberQuestions();
+    };
+
+    if (qWrap) addQuestionCard();
+    document.getElementById('addQuizQBtn')?.addEventListener('click', addQuestionCard);
+
     document.getElementById('createQuizForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
         const fd = Object.fromEntries(new FormData(e.target).entries());
+        const questions = Array.from(qWrap.querySelectorAll('.quiz-q-card')).map((card) => {
+          const prompt = card.querySelector('.quiz-q-prompt').value.trim();
+          const marks = Number(card.querySelector('.quiz-q-marks').value || 1);
+          const opts = Array.from(card.querySelectorAll('.quiz-q-opt')).map((inp) => inp.value.trim());
+          const correctIdx = Number(card.dataset.correctIdx || 0);
+          const correct_option = opts[correctIdx] || opts[0];
+          return {
+            question_type: 'mcq',
+            prompt,
+            options: opts,
+            correct_option,
+            marks,
+          };
+        });
+
         await apiRequest('/api/quizzes', {
           method: 'POST',
           body: JSON.stringify({
@@ -2140,15 +2292,7 @@ async function renderQuizzesTab() {
             subject_id: fd.subject_id,
             title: fd.title,
             time_limit_minutes: fd.time_limit_minutes,
-            questions: [
-              {
-                question_type: 'mcq',
-                prompt: fd.q_prompt,
-                options: fd.q_options.split(',').map((o) => o.trim()).filter(Boolean),
-                correct_option: fd.q_correct.trim(),
-                marks: 1,
-              },
-            ],
+            questions,
           }),
         });
         showFeedback('Quiz created');
@@ -2166,46 +2310,109 @@ async function renderQuizzesTab() {
         if (attemptRes.attempt) {
           const a = attemptRes.attempt;
           openModal(
-            'Quiz Attempt',
+            'Quiz Result',
             a.resultsHiddenUntil
-              ? `<p>Submitted! Results will be visible after ${escapeHtml(a.resultsHiddenUntil)}.</p>`
-              : `<p style="font-size:16px;font-weight:700;">Score: ${a.score} / ${a.max_score}</p>`
+              ? `<p>Submitted. Results will be visible after ${escapeHtml(a.resultsHiddenUntil)}.</p>`
+              : `<p style="font-size:16px;font-weight:700;">Score ${a.score} / ${a.max_score}</p>`
           );
           return;
         }
 
-        const qHtml = (q.questions || [])
-          .map((ques, idx) => {
-            let opts = [];
-            try { opts = JSON.parse(ques.options_json || '[]'); } catch {}
-            return `
-              <div class="form-group">
-                <label>${idx + 1}. ${escapeHtml(ques.prompt)} (${ques.marks} marks)</label>
-                ${
-                  opts.length
-                    ? `<select class="form-control quiz-ans" data-qid="${ques.id}">${opts.map((o) => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('')}</select>`
-                    : `<input class="form-control quiz-ans" data-qid="${ques.id}" placeholder="Your answer" />`
-                }
-              </div>`;
-          })
-          .join('');
+        const startQuizModal = () => {
+          const qHtml = (q.questions || [])
+            .map((ques, idx) => {
+              let opts = [];
+              try { opts = JSON.parse(ques.options_json || '[]'); } catch {}
+              const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
+              return `
+                <div class="quiz-q-card" data-qid="${ques.id}" data-selected="">
+                  <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:8px;">
+                    ${idx + 1}. ${escapeHtml(ques.prompt)} <span style="color:var(--muted);font-weight:600;font-size:12.5px;">(${ques.marks} marks)</span>
+                  </div>
+                  ${
+                    opts.length
+                      ? `<div class="quiz-attempt-opts">
+                          ${opts
+                            .map(
+                              (o, oi) => `
+                            <button type="button" class="quiz-attempt-opt" data-qid="${ques.id}" data-val="${escapeHtml(o)}">
+                              <span class="quiz-attempt-ltr">${letters[oi] || oi + 1}</span>
+                              <span>${escapeHtml(o)}</span>
+                            </button>`
+                            )
+                            .join('')}
+                        </div>`
+                      : `<input class="form-control quiz-short-ans" data-qid="${ques.id}" placeholder="Type your answer" />`
+                  }
+                </div>`;
+            })
+            .join('');
 
-        openModal(
-          q.title,
-          `<form id="quizAttemptForm">${qHtml}<div class="modal-actions"><button type="submit" class="btn btn-primary">Submit Quiz</button></div></form>`
+          openModal(
+            q.title,
+            `<div id="quizTimerBar" class="quiz-timer-bar">
+               <span>Time Remaining</span>
+               <span id="quizTimerVal">${q.time_limit_minutes}m 00s</span>
+             </div>
+             <form id="quizAttemptForm">
+               ${qHtml}
+               <div class="modal-actions">
+                 <button type="submit" class="btn btn-primary">Submit Quiz</button>
+               </div>
+             </form>`,
+            { wide: true }
+          );
+
+          document.querySelectorAll('.quiz-attempt-opt').forEach((optBtn) => {
+            optBtn.addEventListener('click', () => {
+              const card = optBtn.closest('.quiz-q-card');
+              if (!card) return;
+              card.dataset.selected = optBtn.dataset.val;
+              card.querySelectorAll('.quiz-attempt-opt').forEach((b) => b.classList.toggle('selected', b === optBtn));
+            });
+          });
+
+          const submitQuiz = async () => {
+            if (window._quizTimer) {
+              clearInterval(window._quizTimer);
+              window._quizTimer = null;
+            }
+            const answers = {};
+            document.querySelectorAll('.quiz-q-card[data-qid]').forEach((card) => {
+              const shortEl = card.querySelector('.quiz-short-ans');
+              answers[card.dataset.qid] = shortEl ? shortEl.value : card.dataset.selected || '';
+            });
+            try {
+              const res = await apiRequest(`/api/quizzes/${q.id}/attempt`, { method: 'POST', body: JSON.stringify({ answers }) });
+              closeModal();
+              showFeedback(res.message);
+            } catch (err) {
+              showFeedback(err.message, 'error');
+            }
+          };
+
+          let secsLeft = Math.max(1, Number(q.time_limit_minutes || 15)) * 60;
+          const timerEl = document.getElementById('quizTimerVal');
+          const timerBar = document.getElementById('quizTimerBar');
+          window._quizTimer = setInterval(() => {
+            secsLeft -= 1;
+            const mins = Math.floor(Math.max(0, secsLeft) / 60);
+            const secs = Math.max(0, secsLeft) % 60;
+            if (timerEl) timerEl.textContent = `${mins}m ${String(secs).padStart(2, '0')}s`;
+            if (timerBar && secsLeft <= 60) timerBar.classList.add('urgent');
+            if (secsLeft <= 0) submitQuiz();
+          }, 1000);
+
+          document.getElementById('quizAttemptForm')?.addEventListener('submit', (e) => {
+            e.preventDefault();
+            submitQuiz();
+          });
+        };
+
+        openConfirmModal(
+          `Start "${q.title}" now? Time limit is ${q.time_limit_minutes} mins (${(q.questions || []).length} questions).`,
+          startQuizModal
         );
-        document.getElementById('quizAttemptForm')?.addEventListener('submit', async (e) => {
-          e.preventDefault();
-          const answers = {};
-          document.querySelectorAll('.quiz-ans').forEach((el) => { answers[el.dataset.qid] = el.value; });
-          try {
-            const res = await apiRequest(`/api/quizzes/${q.id}/attempt`, { method: 'POST', body: JSON.stringify({ answers }) });
-            closeModal();
-            showFeedback(res.message);
-          } catch (err) {
-            showFeedback(err.message, 'error');
-          }
-        });
       });
     });
   }
@@ -2948,22 +3155,56 @@ async function renderReportsTab() {
     ? await apiRequest('/api/reports/activity-logs?limit=50')
     : { items: [] };
 
+  const fmtLogTime = (raw) => {
+    if (!raw) return 'N/A';
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return 'N/A';
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mon = months[d.getMonth()];
+    const yyyy = d.getFullYear();
+    const h24 = d.getHours();
+    const hh = String(h24 % 12 || 12).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const ap = h24 >= 12 ? 'PM' : 'AM';
+    return `${dd} ${mon} ${yyyy}, ${hh}.${mm} ${ap}`;
+  };
+
+  const fmtLogDetails = (raw) => {
+    if (!raw) return 'N/A';
+    try {
+      const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (obj && typeof obj === 'object') {
+        const parts = Object.entries(obj).map(([k, v]) => `${k} (${Array.isArray(v) ? v.join(', ') : v})`);
+        return parts.join(', ') || 'N/A';
+      }
+      return String(raw);
+    } catch {
+      return String(raw);
+    }
+  };
+
   const logRows = (logsRes.items || [])
     .map(
       (l) => `
       <tr>
-        <td>${escapeHtml(String(l.created_at || '').slice(0, 19).replace('T', ' '))}</td>
+        <td>${escapeHtml(fmtLogTime(l.createdAt || l.created_at))}</td>
         <td><strong>${escapeHtml(l.actor?.name || 'System')}</strong></td>
         <td><span class="badge badge-info">${escapeHtml(l.action)}</span></td>
         <td>${escapeHtml(l.entity_type)} ${l.entity_id ? `#${escapeHtml(l.entity_id)}` : ''}</td>
-        <td>${escapeHtml(l.details_json || 'N/A')}</td>
+        <td>${escapeHtml(fmtLogDetails(l.details_json))}</td>
       </tr>`
     )
     .join('');
 
   document.getElementById('viewContainer').innerHTML = `
     <div class="card">
-      <div class="card-header"><h3>Exports &amp; Full Backup</h3></div>
+      <div class="card-header">
+        <div>
+          <h3>Exports &amp; Full Backup</h3>
+          <p style="font-size:13px;color:var(--muted);margin-top:2px;">Download spreadsheet CSVs, printable summary PDFs, or a full JSON backup of your institute data.</p>
+        </div>
+      </div>
       <div style="display:flex;flex-wrap:wrap;gap:10px;">
         <a class="btn btn-secondary" href="/api/reports/export/csv?type=students">Export Students CSV</a>
         <a class="btn btn-secondary" href="/api/reports/export/csv?type=attendance">Export Attendance CSV</a>
@@ -2974,7 +3215,12 @@ async function renderReportsTab() {
     </div>
 
     <div class="card">
-      <div class="card-header"><h3>Activity Audit Log</h3></div>
+      <div class="card-header">
+        <div>
+          <h3>Activity Audit Log</h3>
+          <p style="font-size:13px;color:var(--muted);margin-top:2px;">Tracks important admin and staff actions such as creating, updating, or deleting users, marks, fees, and certificates.</p>
+        </div>
+      </div>
       <div class="table-wrap">
         <table>
           <thead><tr><th>Timestamp</th><th>User</th><th>Action</th><th>Target</th><th>Details</th></tr></thead>
@@ -3006,6 +3252,8 @@ async function loadActiveTab() {
     const container = document.getElementById('viewContainer');
     enhanceSelects(container);
     enhanceFileInputs(container);
+    enhancePasswordInputs(container);
+    enhanceDateInputs(container);
   } catch (err) {
     showFeedback(err.message || 'Failed to load view', 'error');
   }
@@ -3021,7 +3269,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('userName').textContent = state.user.name;
     const roleBadge = document.getElementById('userRoleBadge');
     if (roleBadge) roleBadge.textContent = state.user.roles.join(' + ');
-    document.getElementById('userAvatar').textContent = getInitials(state.user.name);
+    renderAvatarEl(document.getElementById('userAvatar'), state.user);
 
     renderSidebar();
     await loadActiveTab();

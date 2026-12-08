@@ -5,9 +5,53 @@ document.addEventListener('DOMContentLoaded', async () => {
   const modulesGrid = document.getElementById('modulesGrid');
   const setupForm = document.getElementById('setupForm');
   const submitBtn = document.getElementById('setupSubmitBtn');
+  const backBtn = document.getElementById('wizardBackBtn');
+  const nextBtn = document.getElementById('wizardNextBtn');
+  const stepBadge = document.getElementById('wizardStepBadge');
+  const panes = Array.from(document.querySelectorAll('.wizard-pane'));
+  const steps = Array.from(document.querySelectorAll('.wizard-step'));
 
+  let currentStep = 0;
   let presets = {};
+  enhanceSelects(document.body);
   enhanceFileInputs(document.body);
+  enhancePasswordInputs(document.body);
+
+  function showStep(idx) {
+    currentStep = Math.max(0, Math.min(panes.length - 1, idx));
+    errorBox.classList.remove('show');
+    panes.forEach((p, i) => p.classList.toggle('active', i === currentStep));
+    steps.forEach((s, i) => {
+      s.classList.toggle('active', i === currentStep);
+      s.classList.toggle('done', i < currentStep);
+    });
+    if (stepBadge) stepBadge.textContent = `Step ${currentStep + 1} of ${panes.length}`;
+    if (backBtn) backBtn.style.visibility = currentStep === 0 ? 'hidden' : 'visible';
+    if (nextBtn) nextBtn.style.display = currentStep === panes.length - 1 ? 'none' : 'inline-flex';
+    if (submitBtn) submitBtn.style.display = currentStep === panes.length - 1 ? 'inline-flex' : 'none';
+  }
+
+  function validateStep(idx) {
+    const pane = panes[idx];
+    if (!pane) return true;
+    const fields = Array.from(pane.querySelectorAll('input, select, textarea'));
+    for (const field of fields) {
+      if (!field.checkValidity()) {
+        field.reportValidity();
+        return false;
+      }
+    }
+    return true;
+  }
+
+  nextBtn?.addEventListener('click', () => {
+    if (!validateStep(currentStep)) return;
+    showStep(currentStep + 1);
+  });
+
+  backBtn?.addEventListener('click', () => {
+    showStep(currentStep - 1);
+  });
 
   try {
     const status = await apiRequest('/api/setup/status');
@@ -31,6 +75,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('labelSection').value = p.labels.section;
     document.getElementById('labelSubject').value = p.labels.subject;
     gradingSelect.value = p.grading;
+    gradingSelect._syncCustom?.();
 
     const moduleLabels = {
       attendance: 'Attendance Tracking',
@@ -47,18 +92,23 @@ document.addEventListener('DOMContentLoaded', async () => {
       .map(([key, label]) => {
         const checked = p.modules[key] ? 'checked' : '';
         return `
-          <label class="profile-field" style="display:flex;align-items:center;gap:10px;cursor:pointer;">
-            <input type="checkbox" class="module-checkbox" data-mod="${key}" ${checked} style="width:18px;height:18px;" />
-            <strong style="margin:0;">${escapeHtml(label)}</strong>
+          <label class="toggle-row" for="wizMod_${key}">
+            <strong>${escapeHtml(label)}</strong>
+            <span class="toggle-switch">
+              <input id="wizMod_${key}" type="checkbox" class="module-checkbox" data-mod="${key}" ${checked} />
+              <span class="toggle-slider"></span>
+            </span>
           </label>`;
       })
       .join('');
   }
 
   typeSelect.addEventListener('change', () => applyPreset(typeSelect.value));
+  showStep(0);
 
   setupForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!validateStep(currentStep)) return;
     errorBox.classList.remove('show');
     submitBtn.disabled = true;
     submitBtn.textContent = 'Setting up institute...';

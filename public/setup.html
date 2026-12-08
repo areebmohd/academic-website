@@ -6,24 +6,44 @@
   <title>First Run Setup Wizard | Academic Platform</title>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
-<body style="background: var(--bg); padding: 28px 16px;">
-  <div style="max-width: 820px; margin: 0 auto;">
-    <div class="card">
-      <div class="card-header">
-        <div>
-          <h2 style="font-size: 22px; font-weight: 800;">First-Run Institute Setup</h2>
-          <p style="font-size: 13.5px; color: var(--muted); margin-top: 4px;">
-            Configure your institute type, labels, modules, and primary admin account. This wizard locks once completed.
-          </p>
-        </div>
-        <span class="badge badge-info">One-Time Setup</span>
+<body class="wizard-shell">
+  <div class="wizard-card">
+    <div class="card-header" style="margin-bottom: 8px;">
+      <div>
+        <h2 style="font-size: 22px; font-weight: 800; letter-spacing: -0.02em;">First Run Institute Setup</h2>
+        <p style="font-size: 13.5px; color: var(--muted); margin-top: 4px;">
+          Configure your institute step by step. This wizard locks once completed.
+        </p>
       </div>
+      <span id="wizardStepBadge" class="badge badge-info">Step 1 of 4</span>
+    </div>
 
-      <div id="setupError" class="alert alert-error"></div>
+    <div class="wizard-stepper" id="wizardStepper">
+      <div class="wizard-step active" data-step="0">
+        <span class="wizard-step-num">1</span>
+        <span class="wizard-step-label">Institute Info</span>
+      </div>
+      <div class="wizard-step" data-step="1">
+        <span class="wizard-step-num">2</span>
+        <span class="wizard-step-label">Labels &amp; Grading</span>
+      </div>
+      <div class="wizard-step" data-step="2">
+        <span class="wizard-step-num">3</span>
+        <span class="wizard-step-label">Modules</span>
+      </div>
+      <div class="wizard-step" data-step="3">
+        <span class="wizard-step-num">4</span>
+        <span class="wizard-step-label">Admin Account</span>
+      </div>
+    </div>
 
-      <form id="setupForm">
-        <div class="card" style="background: #f8fafc;">
-          <div class="card-header"><h3>1. Institute Type &amp; Details</h3></div>
+    <div id="setupError" class="alert alert-error"></div>
+
+    <form id="setupForm" novalidate>
+      <!-- Step 1 -->
+      <div class="wizard-pane active" data-pane="0">
+        <div class="wizard-pane-box">
+          <div class="card-header"><h3>Institute Type &amp; Details</h3></div>
           <div class="form-grid">
             <div class="form-group">
               <label>Institute Type (Preset)</label>
@@ -38,7 +58,7 @@
               <input name="instituteName" class="form-control" placeholder="e.g. Sunrise Public School" required />
             </div>
             <div class="form-group">
-              <label>Short Code (2-4 letters)</label>
+              <label>Short Code (2 to 4 letters)</label>
               <input name="shortCode" class="form-control" maxlength="6" placeholder="e.g. SPS" />
             </div>
             <div class="form-group">
@@ -59,17 +79,20 @@
             </div>
             <div class="form-group">
               <label>Institute Logo (PNG/JPG, optional)</label>
-              <input name="logo" type="file" accept="image/*" class="form-control" />
+              <input name="logo" type="file" accept="image/png,image/jpeg" class="form-control" />
             </div>
             <div class="form-group">
-              <label>Principal / Authorized Signature (optional)</label>
-              <input name="signature" type="file" accept="image/*" class="form-control" />
+              <label>Authorized Signature (PNG/JPG, optional)</label>
+              <input name="signature" type="file" accept="image/png,image/jpeg" class="form-control" />
             </div>
           </div>
         </div>
+      </div>
 
-        <div class="card" style="background: #f8fafc;">
-          <div class="card-header"><h3>2. Custom Labels &amp; Grading</h3></div>
+      <!-- Step 2 -->
+      <div class="wizard-pane" data-pane="1">
+        <div class="wizard-pane-box">
+          <div class="card-header"><h3>Custom Labels &amp; Grading</h3></div>
           <div class="form-grid">
             <div class="form-group">
               <label>Group Label (Singular)</label>
@@ -92,7 +115,7 @@
               <select id="gradingSelect" name="grading" class="form-control" required>
                 <option value="percentage">Percentage (%)</option>
                 <option value="letter">Letter Grade (A+ / A / B)</option>
-                <option value="cgpa">CGPA (10-point)</option>
+                <option value="cgpa">CGPA (10 point)</option>
               </select>
             </div>
             <div class="form-group">
@@ -101,14 +124,20 @@
             </div>
           </div>
         </div>
+      </div>
 
-        <div class="card" style="background: #f8fafc;">
-          <div class="card-header"><h3>3. Enabled Modules (Feature Flags)</h3></div>
+      <!-- Step 3 -->
+      <div class="wizard-pane" data-pane="2">
+        <div class="wizard-pane-box">
+          <div class="card-header"><h3>Enabled Modules (Feature Flags)</h3></div>
           <div id="modulesGrid" class="profile-grid"></div>
         </div>
+      </div>
 
-        <div class="card" style="background: #f8fafc;">
-          <div class="card-header"><h3>4. Create First Admin Account</h3></div>
+      <!-- Step 4 -->
+      <div class="wizard-pane" data-pane="3">
+        <div class="wizard-pane-box">
+          <div class="card-header"><h3>Create First Admin Account</h3></div>
           <div class="form-grid">
             <div class="form-group">
               <label>Admin Full Name</label>
@@ -128,12 +157,18 @@
             </div>
           </div>
         </div>
+      </div>
 
-        <button type="submit" id="setupSubmitBtn" class="btn btn-primary btn-full">
-          Complete Setup &amp; Launch Portal
-        </button>
-      </form>
-    </div>
+      <div class="wizard-footer">
+        <button type="button" id="wizardBackBtn" class="btn btn-secondary" style="visibility: hidden;">Back</button>
+        <div style="display: flex; gap: 10px;">
+          <button type="button" id="wizardNextBtn" class="btn btn-primary">Next Step</button>
+          <button type="submit" id="setupSubmitBtn" class="btn btn-primary" style="display: none;">
+            Complete Setup &amp; Launch Portal
+          </button>
+        </div>
+      </div>
+    </form>
   </div>
 
   <script src="/js/api.js"></script>
