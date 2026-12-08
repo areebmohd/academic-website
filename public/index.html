@@ -3,66 +3,62 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>School Portal — Sign In</title>
+  <title>Academic Portal | Sign In</title>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body class="auth-page">
   <section class="auth-hero">
     <div class="hero-brand">
-      <div id="heroLogo" class="hero-logo">MS</div>
-      <span id="heroSchoolName">My School</span>
+      <div id="heroLogo" class="hero-logo">MI</div>
+      <span id="heroSchoolName">My Institute</span>
     </div>
 
     <div class="hero-copy">
-      <div id="heroSession" class="hero-pill">Academic Session 2026–27</div>
-      <h1>One smart portal for Students, Teachers &amp; School Admin.</h1>
-      <p>
-        Track daily classroom attendance, monitor school term fees, and manage unit tests &amp; annual exams in one unified workspace.
+      <div id="heroSession" class="hero-pill">Academic Session 2026-27</div>
+      <h1>Unified Academic Management Portal.</h1>
+      <p id="heroDesc">
+        Sign in to access your schedule, attendance, fees, exams, and academic records.
       </p>
 
       <div class="hero-features">
         <div class="hero-feature">
           <span class="hero-feature-dot"></span>
-          <span>Live Student Attendance &amp; Subject Logs</span>
+          <span>Role-Based Dashboards for Admin, Teachers &amp; Students</span>
         </div>
         <div class="hero-feature">
           <span class="hero-feature-dot"></span>
-          <span>School Fee Payments &amp; Pending Balance Tracking</span>
+          <span>Configurable for Schools, Coaching/Tuition &amp; Colleges</span>
         </div>
         <div class="hero-feature">
           <span class="hero-feature-dot"></span>
-          <span>Exam Timetable, Appearance &amp; Marks Records</span>
+          <span>Secure Sessions, Audit Trails &amp; Printable PDFs</span>
         </div>
       </div>
     </div>
 
     <div id="heroFooter" class="hero-footer">
-      School Management System &bull; Classes 1 to 12
+      Academic Management Platform
     </div>
   </section>
 
   <section class="auth-panel">
     <div class="auth-card">
-      <div class="mode-switch" role="tablist" aria-label="Portal Mode">
-        <button type="button" class="mode-btn active" data-mode="real">Real School</button>
-        <button type="button" class="mode-btn" data-mode="demo">Demo Sandbox</button>
-      </div>
-
       <div class="auth-header">
         <h2>Welcome back</h2>
-        <p id="modeSubtitle">Sign in to your live school account (real database)</p>
+        <p>Sign in with your registered email or phone number</p>
       </div>
 
       <div id="loginError" class="alert alert-error"></div>
+      <div id="loginSuccess" class="alert alert-success"></div>
 
       <form id="loginForm">
         <div class="form-group">
-          <label for="email">School Email</label>
+          <label for="identifier">Email or Phone Number</label>
           <input
-            type="email"
-            id="email"
+            type="text"
+            id="identifier"
             class="form-control"
-            placeholder="name@academy.edu"
+            placeholder="email@institute.edu or phone"
             required
           />
         </div>
@@ -79,27 +75,64 @@
         </div>
 
         <button type="submit" id="loginBtn" class="btn btn-primary btn-full">
-          Sign In to School Portal
+          Sign In
         </button>
       </form>
 
-      <div id="demoBox" class="demo-box" style="display:none;">
-        <p>Quick Demo Accounts (Sandbox)</p>
-        <div class="demo-buttons">
-          <button type="button" class="btn btn-secondary btn-sm" data-email="student@academy.edu" data-pass="student123">
-            Student
-          </button>
-          <button type="button" class="btn btn-secondary btn-sm" data-email="teacher@academy.edu" data-pass="teacher123">
-            Teacher
-          </button>
-          <button type="button" class="btn btn-secondary btn-sm" data-email="admin@academy.edu" data-pass="admin123">
-            Admin
-          </button>
+      <div style="margin-top: 16px; text-align: center;">
+        <button type="button" id="forgotBtn" class="btn btn-secondary btn-sm">
+          Forgot Password?
+        </button>
+      </div>
+
+      <div class="demo-box">
+        <div class="demo-box-header">
+          <span>Demo Quick Fill</span>
+          <span id="demoDomainHint" style="font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--muted);">Click a role</span>
+        </div>
+        <div class="demo-role-grid">
+          <button type="button" class="demo-role-btn" data-demo-role="student">Student</button>
+          <button type="button" class="demo-role-btn" data-demo-role="teacher">Teacher</button>
+          <button type="button" class="demo-role-btn" data-demo-role="admin">Admin</button>
         </div>
       </div>
     </div>
   </section>
 
+  <div id="forgotModal" class="modal-overlay" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Reset Password via OTP</h3>
+        <button type="button" id="closeForgotModal" class="btn-icon-close" aria-label="Close">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="forgotError" class="alert alert-error"></div>
+      <div id="forgotInfo" class="alert alert-success"></div>
+
+      <form id="forgotRequestForm" style="margin-bottom: 18px;">
+        <div class="form-group">
+          <label>Registered Email</label>
+          <input id="forgotEmail" type="email" class="form-control" placeholder="you@institute.edu" required />
+        </div>
+        <button type="submit" class="btn btn-secondary btn-full">Send 6-Digit OTP</button>
+      </form>
+
+      <form id="forgotResetForm">
+        <div class="form-group">
+          <label>6-Digit OTP</label>
+          <input id="resetOtp" class="form-control" maxlength="6" placeholder="Enter OTP" required />
+        </div>
+        <div class="form-group">
+          <label>New Password (min 6 chars)</label>
+          <input id="resetNewPassword" type="password" class="form-control" minlength="6" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-full">Reset Password</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
   <script src="/js/login.js"></script>
 </body>
 </html>

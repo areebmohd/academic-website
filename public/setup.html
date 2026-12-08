@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>First Run Setup Wizard | Academic Platform</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body style="background: var(--bg); padding: 28px 16px;">
+  <div style="max-width: 820px; margin: 0 auto;">
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2 style="font-size: 22px; font-weight: 800;">First-Run Institute Setup</h2>
+          <p style="font-size: 13.5px; color: var(--muted); margin-top: 4px;">
+            Configure your institute type, labels, modules, and primary admin account. This wizard locks once completed.
+          </p>
+        </div>
+        <span class="badge badge-info">One-Time Setup</span>
+      </div>
+
+      <div id="setupError" class="alert alert-error"></div>
+
+      <form id="setupForm">
+        <div class="card" style="background: #f8fafc;">
+          <div class="card-header"><h3>1. Institute Type &amp; Details</h3></div>
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Institute Type (Preset)</label>
+              <select id="instituteType" name="instituteType" class="form-control" required>
+                <option value="school">School (Classes, Sections, Parents)</option>
+                <option value="tuition">Tuition / Coaching (Batches, Tests)</option>
+                <option value="college">College (Semesters, Courses, CGPA)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Institute Name</label>
+              <input name="instituteName" class="form-control" placeholder="e.g. Sunrise Public School" required />
+            </div>
+            <div class="form-group">
+              <label>Short Code (2-4 letters)</label>
+              <input name="shortCode" class="form-control" maxlength="6" placeholder="e.g. SPS" />
+            </div>
+            <div class="form-group">
+              <label>Academic Session</label>
+              <input name="academicSession" class="form-control" value="2026-27" required />
+            </div>
+            <div class="form-group">
+              <label>Institute Email</label>
+              <input name="email" type="email" class="form-control" placeholder="office@institute.edu" />
+            </div>
+            <div class="form-group">
+              <label>Institute Phone</label>
+              <input name="phone" class="form-control" placeholder="e.g. +91 98100 00000" />
+            </div>
+            <div class="form-group" style="grid-column: 1 / -1;">
+              <label>Address</label>
+              <input name="address" class="form-control" placeholder="Full institute address" />
+            </div>
+            <div class="form-group">
+              <label>Institute Logo (PNG/JPG, optional)</label>
+              <input name="logo" type="file" accept="image/*" class="form-control" />
+            </div>
+            <div class="form-group">
+              <label>Principal / Authorized Signature (optional)</label>
+              <input name="signature" type="file" accept="image/*" class="form-control" />
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="background: #f8fafc;">
+          <div class="card-header"><h3>2. Custom Labels &amp; Grading</h3></div>
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Group Label (Singular)</label>
+              <input id="labelGroup" class="form-control" required />
+            </div>
+            <div class="form-group">
+              <label>Group Label (Plural)</label>
+              <input id="labelGroupPlural" class="form-control" required />
+            </div>
+            <div class="form-group">
+              <label>Section Label</label>
+              <input id="labelSection" class="form-control" required />
+            </div>
+            <div class="form-group">
+              <label>Subject / Course Label</label>
+              <input id="labelSubject" class="form-control" required />
+            </div>
+            <div class="form-group">
+              <label>Grading System</label>
+              <select id="gradingSelect" name="grading" class="form-control" required>
+                <option value="percentage">Percentage (%)</option>
+                <option value="letter">Letter Grade (A+ / A / B)</option>
+                <option value="cgpa">CGPA (10-point)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Low Attendance Alert (%)</label>
+              <input name="lowAttendanceThreshold" type="number" class="form-control" value="75" min="1" max="100" required />
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="background: #f8fafc;">
+          <div class="card-header"><h3>3. Enabled Modules (Feature Flags)</h3></div>
+          <div id="modulesGrid" class="profile-grid"></div>
+        </div>
+
+        <div class="card" style="background: #f8fafc;">
+          <div class="card-header"><h3>4. Create First Admin Account</h3></div>
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Admin Full Name</label>
+              <input name="adminName" class="form-control" placeholder="e.g. Dr. Meera Nair" required />
+            </div>
+            <div class="form-group">
+              <label>Admin Email</label>
+              <input name="adminEmail" type="email" class="form-control" placeholder="admin@institute.edu" required />
+            </div>
+            <div class="form-group">
+              <label>Admin Phone (optional)</label>
+              <input name="adminPhone" class="form-control" placeholder="e.g. 9810011001" />
+            </div>
+            <div class="form-group">
+              <label>Admin Password (min 6 chars)</label>
+              <input name="adminPassword" type="password" class="form-control" minlength="6" required />
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" id="setupSubmitBtn" class="btn btn-primary btn-full">
+          Complete Setup &amp; Launch Portal
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/setup.js"></script>
+</body>
+</html>

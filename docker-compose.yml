@@ -1,0 +1,43 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: academic_platform
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: change_me_postgres_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      TRUST_PROXY: "true"
+      COOKIE_SECURE: "false"
+      DB_DIALECT: postgres
+      DATABASE_URL: postgres://postgres:change_me_postgres_password@postgres:5432/academic_platform
+      SESSION_SECRET: change-this-to-a-long-random-secret
+      BASE_URL: http://localhost:3000
+      UPLOAD_DIR: uploads
+    volumes:
+      - uploads_data:/app/uploads
+      - backups_data:/app/backups
+      - ./institute.config.json:/app/institute.config.json
+
+volumes:
+  postgres_data:
+  uploads_data:
+  backups_data:

@@ -1,83 +1,77 @@
-# School Management Portal
+# Multi-Institute Academic Management Platform
 
-A simple, modern web portal for schools built with **Node.js**, **Express**, **SQLite**, and **HTML/CSS/JavaScript**.  
-It supports **3 roles**: **Student**, **Teacher**, and **Admin**, with separate **Real School** and **Demo Sandbox** modes.
+A single, configurable Node.js codebase that runs as a **School**, **Tuition / Coaching**, or **College** portal—controlled entirely by `institute.config.json`, database `settings`, and module feature flags.
 
 ---
 
-## How to Run the Site
+## Quick Start (Local Development)
 
-### 1. Requirements
-- [Node.js](https://nodejs.org/) (v22 or newer; tested on Node v24)
-
-### 2. Install Dependencies (First Time Only)
-Open a terminal in this project folder and run:
+### 1. Install Dependencies
 ```bash
 npm install
 ```
 
-### 3. Start the Server
+### 2. Configure Environment (Optional for Local Dev)
+Copy `.env.example` to `.env` if you want custom values. By default, local dev uses **SQLite** (`db/platform.sqlite`), local `./uploads/`, and console email/OTP previews:
+```bash
+cp .env.example .env
+```
+
+### 3. Run Database Migrations
+```bash
+npm run migrate
+```
+
+### 4. Option A — First-Run Setup Wizard (Clean Start)
+Start the server and open `http://localhost:3000`:
 ```bash
 npm start
 ```
-Then open your browser and go to:
-**http://localhost:3000**
+You will be guided through the **First-Run Setup Wizard** to choose your institute type (`school`, `tuition`, or `college`), customize labels, toggle modules, upload logo/signature, and create the first Admin account. Once completed, the setup wizard locks permanently.
+
+### 4. Option B — Seed Demo Data for a Preset
+Before starting the server on a fresh database, you can seed a complete demo dataset for any preset:
+```bash
+npm run seed:school    # OR: npm run seed:tuition  |  npm run seed:college
+npm start
+```
+Default seeded accounts (password: `Password123`):
+- **Admin:** `admin@school.edu` (or `@tuition.edu` / `@college.edu`)
+- **Teacher:** `teacher@school.edu`
+- **Student:** `student@school.edu`
 
 ---
 
-## Real Mode vs. Demo Mode (On the Login Page)
-
-At the top of the sign-in card, you can switch between two completely separate modes:
-
-1. **Real School** (`db/academic.db`)
-   - Starts clean with **no demo students or sample data**.
-   - **First-Time Admin Login:**
-     - **Email:** `admin@school.edu`
-     - **Password:** `admin123`
-   - Once logged in, go to **Admin Account** to change your school name/details and update your admin email & password.
-
-2. **Demo Sandbox** (`db/demo.db`)
-   - Pre-loaded with sample students, teachers, attendance, fees, exams, timetable, homework, and announcements so you can test everything right away.
-   - Click the **Student**, **Teacher**, or **Admin** quick-fill buttons on the login screen to try each role:
-     - **Student:** `student@academy.edu` / `student123`
-     - **Teacher:** `teacher@academy.edu` / `teacher123`
-     - **Admin:** `admin@academy.edu` / `admin123`
-
-> Real School data and Demo Sandbox data are stored in two separate database files, so testing in Demo mode never mixes with your real school records.
+## Key Features
+- **Config & Feature Flags:** Presets for School (`Class` / `Section`), Tuition (`Batch` / `Timing`), and College (`Semester` / `Course` / `CGPA`). Disabled modules disappear from the sidebar and return `404` on API routes.
+- **Central RBAC & Multi-Role Auth:** Email or phone login, OTP password reset, change password, logout all sessions, account enable/disable, soft-delete/restore, CSRF protection, Zod validation, and login/OTP rate limiting.
+- **Groups, Subjects & Timetable:** Create/archive groups, link subjects, assign teachers, single & bulk CSV student enrollment, promote/transfer students, profile & document uploads.
+- **Attendance & Notices:** Daily or subject-wise bulk attendance (`present`, `absent`, `late`, `leave`), percentage reports with low-attendance alerts, targeted notices with read/unread tracking and attachments.
+- **Assignments, Quizzes & Results:** Assignment submissions & grading, MCQ auto-scoring quizzes with configurable result-release time, exams, CSV marks import, automatic grading/CGPA, tie-handled rank lists, and PDF Result Cards.
+- **Fees & PDF Receipts:** Fee structures, student/group assignments with discounts, payment recording (`cash`, `upi`, `bank_transfer`, `online`), PDF receipts, and defaulter reports/reminders.
+- **Certificates & QR Verification:** Pre-designed template image upload with exact `(x, y)` coordinate placement, eligibility checks, teacher request → admin approve, bulk PDF generation (100+ certificates), QR codes linking to public `/verify/:certId`, and re-issue audit.
+- **Reports, Audit & Backup:** Live role-scoped dashboard metrics, CSV/PDF exports, activity audit logs, and full JSON backup (`npm run backup` or `/api/reports/backup`).
 
 ---
 
-## Features of the Site
+## Running Automated Tests
+```bash
+npm test
+```
+Tests cover RBAC permission rules, config & presets, feature flag `404` blocking, setup wizard lock, auth/OTP/logout-all, teacher group isolation, student isolation, fee & grade calculations, quiz auto-scoring, certificate eligibility, bulk PDFs, QR verification, and reporting/backups.
 
-### For Students
-- **Dashboard Overview:** See attendance percentage, school fees paid vs. pending, upcoming exams, and latest school notices.
-- **Timetable:** View weekly class schedule by day and subject.
-- **Homework:** Check assigned homework, instructions, and due dates.
-- **My Attendance:** View daily subject-wise attendance with search and filters.
-- **School Fees:** Check total fees, paid amount, pending balance, and payment status (`Paid`, `Partial`, `Pending`).
-- **Exams & Marks:** View upcoming exams, past exam attendance (`Appeared` / `Absent`), and marks.
-- **Report Card:** View overall percentage and grade (`A+` to `F`) with a **Print Report Card** button.
-- **Announcements:** Read school circulars and notices.
+---
 
-### For Teachers
-- **Dashboard Overview:** View student count, attendance entries marked, exam stats, and latest notices.
-- **Bulk Class Attendance:** Mark all students **Present** or **Absent** in one click, toggle individual exceptions, and save the whole class at once.
-- **Timetable & Homework:** Add class timetable periods and post or delete homework assignments.
-- **School Exams & Marks:** Schedule exams and open **Manage Marks** to record which students appeared, their marks, and remarks.
-- **Report Cards:** View and print any student's report card.
-- **Student & Teacher Info:** Browse the school directory and click **Info** to view full contact and guardian details.
-- **Announcements:** Publish notices for students or everyone.
+## Production Deployment & Updates
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for:
+- **Docker Compose** (`Dockerfile` + `docker-compose.yml` with PostgreSQL)
+- **VPS Deployment** (PostgreSQL + PM2 + Nginx + Let's Encrypt SSL)
+- **Zero-Data-Loss Update Procedure**
 
-### For Administrators (Admin)
-- **School Overview:** Institution-wide summary of total students, teachers, overall attendance %, total fees collected vs. pending, and exams.
-- **Students & Staff:** Create Student, Teacher, and additional Admin accounts; view full details (**Info**), update profiles (**Edit**), or remove accounts (**Delete** with confirmation).
-- **Attendance, Timetable & Homework:** Bulk mark attendance, manage class timetables, and manage homework.
-- **Fees & Payments:** Assign fee items to students and update paid amounts (status updates automatically).
-- **Exams & Report Cards:** Schedule school exams and view/print any student's report card.
-- **Announcements:** Publish and delete school-wide notices.
-- **Admin Account:** Set your custom **School Name**, **Short Code**, **Session**, and **Contact Info** (shown across all pages and accounts), and change your Admin email and password.
+---
 
-### Built-In Extras
-- **Mobile Responsive:** Works smoothly on phones, tablets, and desktops with a slide-in navigation menu.
-- **Search & Filters:** Quickly search and filter tables by name, subject, role, day, or status.
-- **Safe Modals & Confirmations:** Clean popups for viewing details, editing profiles, managing exam marks, and confirming deletions.
+## Architectural Decisions & Defaults
+- **UI Language & Theme:** Kept English-only and Light theme per client instruction.
+- **Frontend:** Kept a clean HTML/CSS/Vanilla JS SPA (no build step required) + standalone `/verify/:certId` page.
+- **ORM & Migrations:** Sequelize with a custom `SequelizeMeta` migration runner (`src/db/migrate.js`) supporting both SQLite (local) and PostgreSQL (production) with zero raw SQL differences.
+- **PDF Engine:** PDFKit + `qrcode` for lightweight, fast server-side PDFs without Chromium overhead.

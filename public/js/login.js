@@ -1,119 +1,142 @@
 document.addEventListener('DOMContentLoaded', async () => {
   const loginForm = document.getElementById('loginForm');
-  const emailInput = document.getElementById('email');
+  const identifierInput = document.getElementById('identifier');
   const passwordInput = document.getElementById('password');
   const errorBox = document.getElementById('loginError');
+  const successBox = document.getElementById('loginSuccess');
   const loginBtn = document.getElementById('loginBtn');
-  const demoBox = document.getElementById('demoBox');
-  const modeSubtitle = document.getElementById('modeSubtitle');
-  const modeButtons = document.querySelectorAll('.mode-btn');
+  let instituteType = 'school';
 
-  let selectedMode = 'real';
-
-  // If already logged in, redirect straight to dashboard
   try {
-    const meRes = await fetch('/api/auth/me');
-    if (meRes.ok) {
-      window.location.href = '/dashboard.html';
+    const status = await apiRequest('/api/setup/status');
+    if (!status.isSetupComplete) {
+      window.location.href = '/setup.html';
       return;
     }
+
+    const cfg = status.config;
+    if (cfg) {
+      instituteType = cfg.instituteType || 'school';
+      document.title = `${cfg.instituteName} | Sign In`;
+      document.getElementById('heroLogo').textContent = cfg.shortCode || 'MI';
+      document.getElementById('heroSchoolName').textContent = cfg.instituteName;
+      document.getElementById('heroSession').textContent = `${cfg.labels?.session || 'Session'} ${cfg.academicSession}`;
+      document.getElementById('heroFooter').textContent = `${cfg.instituteName} • ${cfg.instituteType.toUpperCase()} Portal`;
+      const gPlural = (cfg.labels?.groupPlural || 'groups').toLowerCase();
+      document.getElementById('heroDesc').textContent = `Sign in to access your ${gPlural}, attendance, fees, exams, and academic records.`;
+    }
   } catch {
-    // Ignore network check error on initial load
+    // Ignore initial status error
   }
 
-  function showError(message) {
-    errorBox.textContent = message;
+  try {
+    await fetch('/api/auth/me', { credentials: 'same-origin' }).then((r) => {
+      if (r.ok) window.location.href = '/dashboard.html';
+    });
+  } catch {
+    // Not logged in
+  }
+
+  function showError(msg) {
+    errorBox.textContent = msg;
     errorBox.classList.add('show');
+    successBox.classList.remove('show');
   }
 
-  function clearError() {
-    errorBox.textContent = '';
+  function showSuccess(msg) {
+    successBox.textContent = msg;
+    successBox.classList.add('show');
     errorBox.classList.remove('show');
   }
 
-  async function refreshSchoolBranding(mode) {
-    try {
-      const res = await fetch(`/api/school?mode=${encodeURIComponent(mode)}`);
-      if (!res.ok) return;
-      const { school } = await res.json();
-      if (!school) return;
-
-      document.title = `${school.school_name} — Sign In`;
-      document.getElementById('heroLogo').textContent = school.short_code || 'SC';
-      document.getElementById('heroSchoolName').textContent = school.school_name;
-      if (school.academic_session) {
-        document.getElementById('heroSession').textContent = school.academic_session;
-      }
-      const footerParts = [school.school_name, school.tagline].filter(Boolean);
-      document.getElementById('heroFooter').textContent = footerParts.join(' • ');
-    } catch {
-      // Ignore branding fetch error
-    }
-  }
-
-  function setMode(mode) {
-    selectedMode = mode === 'demo' ? 'demo' : 'real';
-    modeButtons.forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.mode === selectedMode);
-    });
-
-    if (selectedMode === 'demo') {
-      demoBox.style.display = 'block';
-      modeSubtitle.textContent = 'Testing in Demo Sandbox (separate demo database)';
-    } else {
-      demoBox.style.display = 'none';
-      modeSubtitle.textContent = 'Sign in to your live school account (real database)';
-      emailInput.value = '';
-      passwordInput.value = '';
-    }
-    refreshSchoolBranding(selectedMode);
-    clearError();
-  }
-
-  refreshSchoolBranding(selectedMode);
-
-  modeButtons.forEach((btn) => {
-    btn.addEventListener('click', () => setMode(btn.dataset.mode));
-  });
-
-  document.querySelectorAll('.demo-buttons button').forEach((btn) => {
+  document.querySelectorAll('.demo-role-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      emailInput.value = btn.dataset.email;
-      passwordInput.value = btn.dataset.pass;
-      clearError();
+      const role = btn.dataset.demoRole;
+      identifierInput.value = `${role}@${instituteType}.edu`;
+      passwordInput.value = 'Password123';
+      document.querySelectorAll('.demo-role-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      const hint = document.getElementById('demoDomainHint');
+      if (hint) hint.textContent = `Filled ${role}`;
+      errorBox.classList.remove('show');
+      loginBtn.focus();
     });
   });
 
   loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    clearError();
-
+    errorBox.classList.remove('show');
     loginBtn.disabled = true;
     loginBtn.textContent = 'Signing in...';
 
     try {
-      const res = await fetch('/api/auth/login', {
+      await apiRequest('/api/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: emailInput.value.trim(),
+          identifier: identifierInput.value.trim(),
           password: passwordInput.value,
-          mode: selectedMode,
         }),
       });
-
-      const data = await res.json();
-      if (!res.ok) {
-        showError(data.error || 'Login failed');
-        return;
-      }
-
       window.location.href = '/dashboard.html';
-    } catch {
-      showError('Unable to reach server. Make sure Node.js server is running.');
+    } catch (err) {
+      showError(err.message || 'Invalid credentials');
     } finally {
       loginBtn.disabled = false;
-      loginBtn.textContent = 'Sign In to School Portal';
+      loginBtn.textContent = 'Sign In';
+    }
+  });
+
+  // Forgot password modal
+  const forgotModal = document.getElementById('forgotModal');
+  const forgotError = document.getElementById('forgotError');
+  const forgotInfo = document.getElementById('forgotInfo');
+
+  document.getElementById('forgotBtn').addEventListener('click', () => {
+    forgotError.classList.remove('show');
+    forgotInfo.classList.remove('show');
+    forgotModal.classList.add('show');
+  });
+
+  document.getElementById('closeForgotModal').addEventListener('click', () => {
+    forgotModal.classList.remove('show');
+  });
+
+  document.getElementById('forgotRequestForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    forgotError.classList.remove('show');
+    forgotInfo.classList.remove('show');
+    try {
+      const email = document.getElementById('forgotEmail').value.trim();
+      const res = await apiRequest('/api/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      });
+      forgotInfo.textContent = res.devOtp
+        ? `${res.message} (Local Dev OTP ${res.devOtp})`
+        : res.message;
+      forgotInfo.classList.add('show');
+    } catch (err) {
+      forgotError.textContent = err.message;
+      forgotError.classList.add('show');
+    }
+  });
+
+  document.getElementById('forgotResetForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    forgotError.classList.remove('show');
+    forgotInfo.classList.remove('show');
+    try {
+      const email = document.getElementById('forgotEmail').value.trim();
+      const otp = document.getElementById('resetOtp').value.trim();
+      const new_password = document.getElementById('resetNewPassword').value;
+      await apiRequest('/api/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({ email, otp, new_password }),
+      });
+      forgotModal.classList.remove('show');
+      showSuccess('Password reset successfully. You can now sign in.');
+    } catch (err) {
+      forgotError.textContent = err.message;
+      forgotError.classList.add('show');
     }
   });
 });

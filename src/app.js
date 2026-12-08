@@ -1,0 +1,142 @@
+const path = require('path');
+const express = require('express');
+const session = require('express-session');
+const pinoHttp = require('pino-http');
+const logger = require('./utils/logger');
+const { getUploadDir } = require('./utils/upload');
+const { csrfProtect } = require('./middleware/csrf');
+const { sendError } = require('./utils/errors');
+
+const setupRoutes = require('./routes/setup');
+const authRoutes = require('./routes/auth');
+const settingsRoutes = require('./routes/settings');
+const groupsRoutes = require('./routes/groups');
+const subjectsRoutes = require('./routes/subjects');
+const timetableRoutes = require('./routes/timetable');
+const usersRoutes = require('./routes/users');
+const profileRoutes = require('./routes/profile');
+const attendanceRoutes = require('./routes/attendance');
+const noticesRoutes = require('./routes/notices');
+const assignmentsRoutes = require('./routes/assignments');
+const quizzesRoutes = require('./routes/quizzes');
+const resultsRoutes = require('./routes/results');
+const feesRoutes = require('./routes/fees');
+const certificatesRoutes = require('./routes/certificates');
+const documentsRoutes = require('./routes/documents');
+const reportsRoutes = require('./routes/reports');
+const { Certificate } = require('./db/models');
+const { getEffectiveConfig } = require('./config/instituteConfig');
+
+function createApp() {
+  const app = express();
+
+  if (process.env.TRUST_PROXY === 'true') {
+    app.set('trust proxy', 1);
+  }
+
+  if (process.env.NODE_ENV !== 'test') {
+    app.use(pinoHttp({ logger }));
+  }
+
+  app.use(express.json({ limit: '2mb' }));
+  app.use(express.urlencoded({ extended: true }));
+
+  app.use(
+    session({
+      secret: process.env.SESSION_SECRET || 'dev-change-this-secret-in-production',
+      resave: false,
+      saveUninitialized: false,
+      cookie: {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production' && process.env.COOKIE_SECURE !== 'false',
+        maxAge: 1000 * 60 * 60 * 8,
+      },
+    })
+  );
+
+  app.use('/uploads', express.static(getUploadDir()));
+  app.use(express.static(path.resolve(__dirname, '../public')));
+
+  // CSRF protection on all mutating /api routes
+  app.use('/api', csrfProtect);
+
+  app.use('/api/setup', setupRoutes);
+  app.use('/api/auth', authRoutes);
+  app.use('/api/settings', settingsRoutes);
+  app.use('/api/groups', groupsRoutes);
+  app.use('/api/subjects', subjectsRoutes);
+  app.use('/api/timetable', timetableRoutes);
+  app.use('/api/users', usersRoutes);
+  app.use('/api/profile', profileRoutes);
+  app.use('/api/attendance', attendanceRoutes);
+  app.use('/api/notices', noticesRoutes);
+  app.use('/api/assignments', assignmentsRoutes);
+  app.use('/api/quizzes', quizzesRoutes);
+  app.use('/api/results', resultsRoutes);
+  app.use('/api/fees', feesRoutes);
+  app.use('/api/certificates', certificatesRoutes);
+  app.use('/api/documents', documentsRoutes);
+  app.use('/api/reports', reportsRoutes);
+
+  // Public QR verification page (/verify/:certId) — no private data exposed
+  app.get('/verify/:certId', async (req, res) => {
+    try {
+      const cert = await Certificate.findOne({ where: { cert_id: req.params.certId } });
+      const cfg = await getEffectiveConfig();
+      const valid = Boolean(cert && cert.status === 'approved');
+      const esc = (v) => String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+      return res.send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Certificate Verification — ${esc(cfg.instituteName)}</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body class="auth-panel" style="min-height:100vh;">
+  <div class="auth-card" style="max-width:520px;text-align:center;">
+    <h2 style="margin-bottom:8px;">${esc(cfg.instituteName)}</h2>
+    <p style="color:var(--muted);margin-bottom:20px;">Official Certificate Verification</p>
+    ${
+      valid
+        ? `<span class="badge badge-success" style="font-size:14px;padding:8px 16px;margin-bottom:18px;">VALID CERTIFICATE</span>
+           <div class="profile-grid" style="text-align:left;margin-top:16px;">
+             <div class="profile-field"><span>Certificate ID</span><strong>${esc(cert.cert_id)}</strong></div>
+             <div class="profile-field"><span>Recipient Name</span><strong>${esc(cert.student_name)}</strong></div>
+             <div class="profile-field"><span>Course / Title</span><strong>${esc(cert.course_title)}</strong></div>
+             <div class="profile-field"><span>Issue Date</span><strong>${esc(cert.issue_date)}</strong></div>
+           </div>`
+        : `<span class="badge badge-danger" style="font-size:14px;padding:8px 16px;">INVALID OR REVOKED CERTIFICATE</span>
+           <p style="margin-top:14px;color:var(--muted);">No valid approved certificate found for ID: ${esc(req.params.certId)}</p>`
+    }
+  </div>
+</body>
+</html>`);
+    } catch {
+      return res.status(500).send('Verification error');
+    }
+  });
+
+  // Unknown API routes return consistent JSON 404
+  app.use('/api', (req, res) => {
+    return sendError(res, 404, 'NOT_FOUND', `Route not found: ${req.method} ${req.originalUrl}`);
+  });
+
+  // Global error handler
+  app.use((err, req, res, next) => {
+    void next;
+    logger.error({ err }, 'Unhandled request error');
+    if (err.name === 'MulterError' || err.message?.includes('allowed')) {
+      return sendError(res, 400, 'UPLOAD_ERROR', err.message);
+    }
+    const status = err.status || 500;
+    const code = err.code || 'INTERNAL_ERROR';
+    return sendError(res, status, code, err.message || 'Internal server error', err.details || null);
+  });
+
+  return app;
+}
+
+module.exports = { createApp };
