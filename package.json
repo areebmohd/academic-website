@@ -6,6 +6,9 @@
   "scripts": {
     "start": "node src/server.js",
     "migrate": "node src/db/migrate.js",
+    "seed:school": "node src/db/seed.js school",
+    "seed:tuition": "node src/db/seed.js tuition",
+    "seed:college": "node src/db/seed.js college",
     "backup": "node src/db/backup.js",
     "test": "vitest run"
   },

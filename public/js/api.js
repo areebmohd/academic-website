@@ -330,7 +330,8 @@ function enhanceDateInputs(root) {
         btn.addEventListener('click', () => {
           input.value = btn.dataset.iso;
           input.dispatchEvent(new Event('change', { bubbles: true }));
-          syncTrigger();
+          input.addEventListener('change', syncTrigger);
+    syncTrigger();
           wrapper.classList.remove('open');
         });
       });
@@ -339,18 +340,21 @@ function enhanceDateInputs(root) {
         const t = new Date();
         input.value = toIso(t.getFullYear(), t.getMonth(), t.getDate());
         input.dispatchEvent(new Event('change', { bubbles: true }));
-        syncTrigger();
+        input.addEventListener('change', syncTrigger);
+    syncTrigger();
         wrapper.classList.remove('open');
       });
 
       popover.querySelector('[data-cal-clear]')?.addEventListener('click', () => {
         input.value = '';
         input.dispatchEvent(new Event('change', { bubbles: true }));
-        syncTrigger();
+        input.addEventListener('change', syncTrigger);
+    syncTrigger();
         wrapper.classList.remove('open');
       });
     };
 
+    input.addEventListener('change', syncTrigger);
     syncTrigger();
     wrapper.appendChild(trigger);
     wrapper.appendChild(popover);

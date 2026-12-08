@@ -5,6 +5,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const errorBox = document.getElementById('loginError');
   const successBox = document.getElementById('loginSuccess');
   const loginBtn = document.getElementById('loginBtn');
+  let instituteType = 'school';
   enhancePasswordInputs(document.body);
 
   try {
@@ -14,8 +15,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
+    const demoBox = document.getElementById('demoBox');
+    if (demoBox) {
+      demoBox.style.display = status.hasDemoUsers ? 'block' : 'none';
+    }
+
     const cfg = status.config;
     if (cfg) {
+      instituteType = cfg.instituteType || 'school';
       document.title = `${cfg.instituteName} | Sign In`;
       const heroLogoEl = document.getElementById('heroLogo');
       if (heroLogoEl) {
@@ -56,6 +63,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     successBox.classList.add('show');
     errorBox.classList.remove('show');
   }
+
+  document.querySelectorAll('.demo-role-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const role = btn.dataset.demoRole;
+      identifierInput.value = `${role}@${instituteType}.edu`;
+      passwordInput.value = 'Password123';
+      errorBox.classList.remove('show');
+      loginBtn.focus();
+    });
+  });
 
   loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();

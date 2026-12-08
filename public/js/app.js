@@ -190,10 +190,111 @@ function openConfirmModal(message, onConfirm) {
   });
 }
 
+function enhanceTableSortAndPaging(table, pageSize = 15) {
+  if (!table || table.dataset.tableEnhanced === '1') return;
+  if (table.closest('#bulkAttList')) return;
+  const tbody = table.querySelector('tbody');
+  const headers = Array.from(table.querySelectorAll('thead th'));
+  if (!tbody || headers.length === 0) return;
+  table.dataset.tableEnhanced = '1';
+
+  const wrap = table.closest('.table-wrap');
+  let pagerEl = null;
+  let currentPage = 1;
+  let sortCol = -1;
+  let sortDir = 1;
+
+  const getRows = () => Array.from(tbody.querySelectorAll('tr')).filter((r) => !r.querySelector('.empty-state'));
+
+  const renderPage = () => {
+    const allRows = getRows();
+    const visible = allRows.filter((r) => r.dataset.filteredOut !== '1');
+    allRows.forEach((r) => {
+      if (r.dataset.filteredOut === '1') r.style.display = 'none';
+    });
+
+    const totalPages = Math.max(1, Math.ceil(visible.length / pageSize));
+    if (currentPage > totalPages) currentPage = totalPages;
+    const start = (currentPage - 1) * pageSize;
+    const end = start + pageSize;
+
+    visible.forEach((r, idx) => {
+      r.style.display = idx >= start && idx < end ? '' : 'none';
+    });
+
+    if (pagerEl) {
+      pagerEl.remove();
+      pagerEl = null;
+    }
+
+    if (visible.length > pageSize && wrap && wrap.parentNode) {
+      pagerEl = document.createElement('div');
+      pagerEl.className = 'table-pagination';
+      pagerEl.innerHTML = `
+        <span>Showing ${start + 1} to ${Math.min(end, visible.length)} of ${visible.length}</span>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" class="btn btn-secondary btn-sm" data-pg="-1" ${currentPage <= 1 ? 'disabled' : ''}>Prev</button>
+          <span style="font-weight:600;color:var(--text);">Page ${currentPage} of ${totalPages}</span>
+          <button type="button" class="btn btn-secondary btn-sm" data-pg="1" ${currentPage >= totalPages ? 'disabled' : ''}>Next</button>
+        </div>
+      `;
+      pagerEl.querySelectorAll('[data-pg]').forEach((b) => {
+        b.addEventListener('click', () => {
+          currentPage += Number(b.dataset.pg);
+          renderPage();
+        });
+      });
+      wrap.parentNode.insertBefore(pagerEl, wrap.nextSibling);
+    }
+  };
+
+  headers.forEach((th, colIdx) => {
+    const label = th.textContent.trim().toLowerCase();
+    if (!label || label === 'action' || label === 'actions') return;
+    th.classList.add('sortable');
+    th.addEventListener('click', () => {
+      if (sortCol === colIdx) sortDir = -sortDir;
+      else {
+        sortCol = colIdx;
+        sortDir = 1;
+      }
+      headers.forEach((h) => h.querySelector('.sort-ind')?.remove());
+      th.insertAdjacentHTML('beforeend', `<span class="sort-ind">${sortDir === 1 ? '▲' : '▼'}</span>`);
+
+      const rows = getRows();
+      rows.sort((a, b) => {
+        const av = (a.children[colIdx]?.textContent || '').trim();
+        const bv = (b.children[colIdx]?.textContent || '').trim();
+        const an = Number(av.replace(/[^0-9.-]/g, ''));
+        const bn = Number(bv.replace(/[^0-9.-]/g, ''));
+        if (av !== '' && bv !== '' && !Number.isNaN(an) && !Number.isNaN(bn) && /^\d/.test(av) && /^\d/.test(bv)) {
+          return (an - bn) * sortDir;
+        }
+        return av.localeCompare(bv, undefined, { numeric: true, sensitivity: 'base' }) * sortDir;
+      });
+      rows.forEach((r) => tbody.appendChild(r));
+      currentPage = 1;
+      renderPage();
+    });
+  });
+
+  table._refreshPaging = () => {
+    currentPage = 1;
+    renderPage();
+  };
+  renderPage();
+}
+
+function enhanceAllTables(root) {
+  if (!root) return;
+  root.querySelectorAll('table').forEach((t) => enhanceTableSortAndPaging(t));
+}
+
 function attachTableFilter(tableId, searchInputId, filterSelects = []) {
   const table = document.getElementById(tableId);
   const searchEl = document.getElementById(searchInputId);
   if (!table) return;
+  enhanceTableSortAndPaging(table);
 
   function applyFilter() {
     const query = (searchEl ? searchEl.value : '').trim().toLowerCase();
@@ -209,8 +310,10 @@ function attachTableFilter(tableId, searchInputId, filterSelects = []) {
       const text = row.textContent.toLowerCase();
       const matchesSearch = !query || text.includes(query);
       const matchesDropdowns = activeFilters.every((f) => (row.dataset[f.attr] || '').toLowerCase() === f.value);
+      row.dataset.filteredOut = matchesSearch && matchesDropdowns ? '0' : '1';
       row.style.display = matchesSearch && matchesDropdowns ? '' : 'none';
     });
+    table._refreshPaging?.();
   }
 
   if (searchEl) searchEl.addEventListener('input', applyFilter);
@@ -1577,6 +1680,37 @@ function renderSettings() {
       </div>
 
       <div class="card">
+        <div class="card-header"><h3>Working Days &amp; Holidays</h3></div>
+        <div class="form-group">
+          <label>Working Days</label>
+          <div class="day-pills">
+            ${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+              .map((day) => {
+                const on = (c.workingDays || []).includes(day) ? 'checked' : '';
+                return `<label class="day-pill"><input type="checkbox" class="settings-day-cb" value="${day}" ${on} /><span>${day.slice(0, 3)}</span></label>`;
+              })
+              .join('')}
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Holidays (comma separated YYYY-MM-DD)</label>
+            <input id="setHolidays" class="form-control" value="${escapeHtml((c.holidays || []).join(', '))}" placeholder="2026-01-26, 2026-08-15" />
+          </div>
+          <div class="form-group">
+            <label>Guardian Contact Fields</label>
+            <label class="toggle-row" for="setParentContact">
+              <span>Show Parent / Guardian fields</span>
+              <span class="toggle-switch">
+                <input id="setParentContact" type="checkbox" ${c.parentContact ? 'checked' : ''} />
+                <span class="toggle-slider"></span>
+              </span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
         <div class="card-header"><h3>Enabled Modules (Feature Flags)</h3></div>
         <div class="profile-grid">${modulesHtml}</div>
       </div>
@@ -1601,6 +1735,12 @@ function renderSettings() {
       document.querySelectorAll('.settings-mod-cb').forEach((cb) => {
         payload.modules[cb.dataset.mod] = cb.checked;
       });
+      payload.workingDays = Array.from(document.querySelectorAll('.settings-day-cb:checked')).map((cb) => cb.value);
+      payload.holidays = (document.getElementById('setHolidays')?.value || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      payload.parentContact = Boolean(document.getElementById('setParentContact')?.checked);
 
       const res = await apiRequest('/api/settings', { method: 'PUT', body: JSON.stringify(payload) });
       state.config = res.config;
@@ -2163,6 +2303,17 @@ async function renderQuizzesTab() {
             <div class="form-group"><label>${escapeHtml(sLabel)}</label><select name="subject_id" class="form-control" required>${sOpts}</select></div>
             <div class="form-group"><label>Quiz Title</label><input name="title" class="form-control" placeholder="e.g. Algebra Practice Quiz" required /></div>
             <div class="form-group"><label>Time Limit (mins)</label><input name="time_limit_minutes" type="number" class="form-control" value="15" min="1" required /></div>
+            <div class="form-group"><label>Closes On (optional)</label><input name="closes_at" type="date" class="form-control" /></div>
+            <div class="form-group">
+              <label>Result Visibility</label>
+              <label class="toggle-row" for="quizHideResults">
+                <span>Show results after close</span>
+                <span class="toggle-switch">
+                  <input id="quizHideResults" name="show_results_after_close" type="checkbox" />
+                  <span class="toggle-slider"></span>
+                </span>
+              </label>
+            </div>
           </div>
           <div id="quizQuestionsWrap"></div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-top:14px;">
@@ -2223,9 +2374,13 @@ async function renderQuizzesTab() {
       card.className = 'quiz-q-card';
       card.dataset.correctIdx = '0';
       card.innerHTML = `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
           <strong class="quiz-q-num" style="font-size:13.5px;color:var(--primary);">Question</strong>
-          <div style="display:flex;align-items:center;gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <select class="form-control quiz-q-type" style="width:138px;">
+              <option value="mcq" selected>MCQ</option>
+              <option value="short">Short Answer</option>
+            </select>
             <label style="font-size:12px;color:var(--muted);font-weight:600;">Marks</label>
             <input type="number" class="form-control quiz-q-marks" value="1" min="1" style="width:74px;padding:6px 8px;" />
             <button type="button" class="btn btn-danger btn-sm remove-quiz-q">Remove</button>
@@ -2245,7 +2400,23 @@ async function renderQuizzesTab() {
             )
             .join('')}
         </div>
+        <div class="quiz-short-wrap" style="display:none;margin-top:10px;">
+          <input type="text" class="form-control quiz-q-short-ans" placeholder="Expected answer (optional)" />
+        </div>
       `;
+
+      const typeSel = card.querySelector('.quiz-q-type');
+      const optGrid = card.querySelector('.quiz-opt-grid');
+      const shortWrap = card.querySelector('.quiz-short-wrap');
+      typeSel?.addEventListener('change', () => {
+        const isShort = typeSel.value === 'short';
+        if (optGrid) optGrid.style.display = isShort ? 'none' : 'grid';
+        if (shortWrap) shortWrap.style.display = isShort ? 'block' : 'none';
+        card.querySelectorAll('.quiz-q-opt').forEach((inp) => {
+          if (isShort) inp.removeAttribute('required');
+          else inp.setAttribute('required', '');
+        });
+      });
 
       card.querySelectorAll('.quiz-opt-pick').forEach((pickBtn) => {
         pickBtn.addEventListener('click', () => {
@@ -2260,6 +2431,7 @@ async function renderQuizzesTab() {
       });
 
       qWrap.appendChild(card);
+      enhanceSelects(card);
       renumberQuestions();
     };
 
@@ -2270,9 +2442,20 @@ async function renderQuizzesTab() {
       e.preventDefault();
       try {
         const fd = Object.fromEntries(new FormData(e.target).entries());
+        const showAfterClose = Boolean(document.getElementById('quizHideResults')?.checked);
         const questions = Array.from(qWrap.querySelectorAll('.quiz-q-card')).map((card) => {
+          const qType = card.querySelector('.quiz-q-type')?.value || 'mcq';
           const prompt = card.querySelector('.quiz-q-prompt').value.trim();
           const marks = Number(card.querySelector('.quiz-q-marks').value || 1);
+          if (qType === 'short') {
+            return {
+              question_type: 'short',
+              prompt,
+              options: [],
+              correct_option: card.querySelector('.quiz-q-short-ans')?.value.trim() || '',
+              marks,
+            };
+          }
           const opts = Array.from(card.querySelectorAll('.quiz-q-opt')).map((inp) => inp.value.trim());
           const correctIdx = Number(card.dataset.correctIdx || 0);
           const correct_option = opts[correctIdx] || opts[0];
@@ -2292,6 +2475,8 @@ async function renderQuizzesTab() {
             subject_id: fd.subject_id,
             title: fd.title,
             time_limit_minutes: fd.time_limit_minutes,
+            closes_at: fd.closes_at ? `${fd.closes_at}T23:59:59` : null,
+            show_results_after_close: showAfterClose,
             questions,
           }),
         });
@@ -2567,14 +2752,16 @@ async function renderFeesTab() {
   const canManage = hasPerm('fees:manage');
   setHeader('Fees & Receipts', canManage ? 'Manage fee structures, discounts, payments & PDF receipts' : 'View your fee dues and download receipts');
 
-  const [assignRes, defaultersRes, groupsRes] = await Promise.all([
+  const [assignRes, defaultersRes, groupsRes, structRes] = await Promise.all([
     apiRequest('/api/fees/assignments?limit=100'),
     canManage ? apiRequest('/api/fees/defaulters') : Promise.resolve({ items: [] }),
     canManage ? apiRequest('/api/groups?limit=100') : Promise.resolve({ items: [] }),
+    canManage ? apiRequest('/api/fees/structures') : Promise.resolve({ items: [] }),
   ]);
 
   const assignments = assignRes.items || [];
   const defaulters = defaultersRes.items || [];
+  const structures = structRes.items || [];
   const gOpts = (groupsRes.items || []).map((g) => `<option value="${g.id}">${escapeHtml(g.name)} ${g.section ? `(${escapeHtml(g.section)})` : ''}</option>`).join('');
 
   const assignCard = canManage
@@ -2636,12 +2823,27 @@ async function renderFeesTab() {
     })
     .join('');
 
+  const structRows = structures
+    .map(
+      (st) => `
+      <tr>
+        <td><strong>${escapeHtml(st.title)}</strong></td>
+        <td>${escapeHtml(st.group ? `${st.group.name} ${st.group.section || ''}` : `All ${L('groupPlural', 'Groups')}`)}</td>
+        <td><span class="badge badge-info" style="text-transform:capitalize;">${escapeHtml(st.period)}</span></td>
+        <td>INR ${st.amount}</td>
+        <td>${st.due_date ? escapeHtml(String(st.due_date).slice(0, 10)) : 'N/A'}</td>
+        <td><button type="button" class="btn btn-secondary btn-sm use-fee-struct-btn" data-gid="${st.group_id || ''}" data-title="${escapeHtml(st.title)}" data-amount="${st.amount}" data-due="${escapeHtml(st.due_date || '')}">Use in Assign</button></td>
+      </tr>`
+    )
+    .join('');
+
   const subTab = canManage ? state.feeSubTab || 'records' : 'records';
   const subTabsBar = canManage
     ? `
       <div class="sub-tabs">
         <button type="button" class="sub-tab-btn ${subTab === 'records' ? 'active' : ''}" data-fee-tab="records">Fee Records (${assignments.length})</button>
         <button type="button" class="sub-tab-btn ${subTab === 'assign' ? 'active' : ''}" data-fee-tab="assign">Assign Fee</button>
+        <button type="button" class="sub-tab-btn ${subTab === 'structures' ? 'active' : ''}" data-fee-tab="structures">Fee Structures (${structures.length})</button>
         <button type="button" class="sub-tab-btn ${subTab === 'defaulters' ? 'active' : ''}" data-fee-tab="defaulters">Defaulters (${defaulters.length})</button>
       </div>`
     : '';
@@ -2649,6 +2851,40 @@ async function renderFeesTab() {
   document.getElementById('viewContainer').innerHTML = `
     ${subTabsBar}
     ${canManage ? `<div id="feeAssignPane" style="display:${subTab === 'assign' ? 'block' : 'none'};">${assignCard}</div>` : ''}
+    ${
+      canManage
+        ? `<div id="feeStructuresPane" style="display:${subTab === 'structures' ? 'block' : 'none'};">
+             <div class="card">
+               <div class="card-header"><h3>Create Fee Structure</h3></div>
+               <form id="createFeeStructForm" class="form-grid">
+                 <div class="form-group"><label>${escapeHtml(gLabel)} (optional)</label><select name="group_id" class="form-control"><option value="">All ${escapeHtml(L('groupPlural', 'Groups'))}</option>${gOpts}</select></div>
+                 <div class="form-group"><label>Title</label><input name="title" class="form-control" placeholder="e.g. Monthly Tuition" required /></div>
+                 <div class="form-group">
+                   <label>Period</label>
+                   <select name="period" class="form-control">
+                     <option value="monthly">Monthly</option>
+                     <option value="quarterly">Quarterly</option>
+                     <option value="semester">Semester</option>
+                     <option value="session">Session</option>
+                   </select>
+                 </div>
+                 <div class="form-group"><label>Amount (INR)</label><input name="amount" type="number" class="form-control" min="1" required /></div>
+                 <div class="form-group"><label>Due Date</label><input name="due_date" type="date" class="form-control" /></div>
+                 <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Save Structure</button></div>
+               </form>
+             </div>
+             <div class="card">
+               <div class="card-header"><h3>Saved Fee Structures</h3></div>
+               <div class="table-wrap">
+                 <table>
+                   <thead><tr><th>Title</th><th>${escapeHtml(gLabel)}</th><th>Period</th><th>Amount</th><th>Due Date</th><th>Action</th></tr></thead>
+                   <tbody>${structRows || '<tr><td colspan="6" class="empty-state">No fee structures saved yet.</td></tr>'}</tbody>
+                 </table>
+               </div>
+             </div>
+           </div>`
+        : ''
+    }
     ${
       canManage
         ? `<div id="feeDefaultersPane" class="card" style="display:${subTab === 'defaulters' ? 'block' : 'none'};">
@@ -2691,9 +2927,11 @@ async function renderFeesTab() {
       document.querySelectorAll('[data-fee-tab]').forEach((b) => b.classList.toggle('active', b === btn));
       const pRec = document.getElementById('feeRecordsPane');
       const pAsg = document.getElementById('feeAssignPane');
+      const pStr = document.getElementById('feeStructuresPane');
       const pDef = document.getElementById('feeDefaultersPane');
       if (pRec) pRec.style.display = state.feeSubTab === 'records' ? 'block' : 'none';
       if (pAsg) pAsg.style.display = state.feeSubTab === 'assign' ? 'block' : 'none';
+      if (pStr) pStr.style.display = state.feeSubTab === 'structures' ? 'block' : 'none';
       if (pDef) pDef.style.display = state.feeSubTab === 'defaulters' ? 'block' : 'none';
     });
   });
@@ -2701,6 +2939,37 @@ async function renderFeesTab() {
   attachTableFilter('feeTable', 'feeSearch', [{ id: 'feeStatusFilter', attr: 'status' }]);
 
   if (canManage) {
+    document.getElementById('createFeeStructForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const fd = Object.fromEntries(new FormData(e.target).entries());
+        if (!fd.group_id) delete fd.group_id;
+        const res = await apiRequest('/api/fees/structures', { method: 'POST', body: JSON.stringify(fd) });
+        showFeedback(res.message);
+        loadActiveTab();
+      } catch (err) {
+        showFeedback(err.message, 'error');
+      }
+    });
+
+    document.querySelectorAll('.use-fee-struct-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const form = document.getElementById('assignFeeForm');
+        if (form) {
+          if (btn.dataset.gid) {
+            const gSel = form.querySelector('[name="group_id"]');
+            if (gSel) { gSel.value = btn.dataset.gid; gSel._syncCustom?.(); }
+          }
+          form.querySelector('[name="title"]').value = btn.dataset.title || '';
+          form.querySelector('[name="total_amount"]').value = btn.dataset.amount || '';
+          if (btn.dataset.due) {
+            const dEl = form.querySelector('[name="due_date"]');
+            if (dEl) { dEl.value = btn.dataset.due; dEl.dispatchEvent(new Event('change')); }
+          }
+        }
+        document.querySelector('[data-fee-tab="assign"]')?.click();
+      });
+    });
     document.getElementById('assignFeeForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
@@ -2855,6 +3124,7 @@ async function renderCertificatesTab() {
           <td>
             <div style="display:flex;gap:6px;">
               ${c.status === 'approved' ? `<a class="btn btn-primary btn-sm" href="/api/certificates/${c.id}/pdf" target="_blank">PDF</a>` : ''}
+              ${c.status === 'approved' ? `<button type="button" class="btn btn-secondary btn-sm print-cert-btn" data-url="/api/certificates/${c.id}/pdf">Print</button>` : ''}
               ${c.status === 'approved' ? `<a class="btn btn-secondary btn-sm" href="/verify/${encodeURIComponent(c.cert_id)}" target="_blank">Verify</a>` : ''}
               ${canApprove && c.status === 'requested' ? `<button type="button" class="btn btn-primary btn-sm approve-cert-btn" data-id="${c.id}">Approve</button>` : ''}
               ${canApprove && c.status === 'approved' ? `<button type="button" class="btn btn-secondary btn-sm reissue-cert-btn" data-id="${c.id}">Re-issue (${c.reissue_count})</button>` : ''}
@@ -3022,6 +3292,17 @@ async function renderCertificatesTab() {
         loadActiveTab();
       } catch (err) {
         showFeedback(err.message, 'error');
+      }
+    });
+  });
+
+  document.querySelectorAll('.print-cert-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const win = window.open(btn.dataset.url, '_blank');
+      if (win) {
+        win.addEventListener('load', () => {
+          try { win.print(); } catch {}
+        });
       }
     });
   });
@@ -3254,6 +3535,7 @@ async function loadActiveTab() {
     enhanceFileInputs(container);
     enhancePasswordInputs(container);
     enhanceDateInputs(container);
+    enhanceAllTables(container);
   } catch (err) {
     showFeedback(err.message || 'Failed to load view', 'error');
   }

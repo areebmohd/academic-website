@@ -22,12 +22,23 @@ cp .env.example .env
 npm run migrate
 ```
 
-### 4. First-Run Setup Wizard
+### 4. Option A — First-Run Setup Wizard (Clean Start)
 Start the server and open `http://localhost:3000`:
 ```bash
 npm start
 ```
 You will be guided through the **First-Run Setup Wizard** to choose your institute type (`school`, `tuition`, or `college`), customize labels, toggle modules, upload logo/signature, and create the first Admin account. Once completed, the setup wizard locks permanently.
+
+### 4. Option B — Seed Demo Data for a Preset
+Before starting the server on a fresh database, you can seed a complete demo dataset (1 admin, 2 teachers, 10 students) for any preset:
+```bash
+npm run seed:school    # OR: npm run seed:tuition  |  npm run seed:college
+npm start
+```
+Default seeded accounts (password: `Password123`):
+- **Admin:** `admin@school.edu` (or `@tuition.edu` / `@college.edu`)
+- **Teachers:** `teacher@school.edu`, `teacher2@school.edu`
+- **Students:** `student@school.edu` through `student10@school.edu`
 
 ---
 

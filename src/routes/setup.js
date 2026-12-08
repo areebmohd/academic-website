@@ -53,8 +53,13 @@ router.get('/status', async (req, res, next) => {
   try {
     const locked = await isSetupLocked();
     const config = await getEffectiveConfig();
+    const hasDemoUsers =
+      (await User.count({
+        where: { email: ['admin@school.edu', 'admin@tuition.edu', 'admin@college.edu'] },
+      })) > 0;
     return res.json({
       isSetupComplete: locked,
+      hasDemoUsers,
       presets: INSTITUTE_PRESETS,
       config,
     });
