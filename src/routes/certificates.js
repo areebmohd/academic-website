@@ -9,6 +9,7 @@ const { getEffectiveConfig } = require('../config/instituteConfig');
 const { createImageUpload } = require('../utils/upload');
 const {
   DEFAULT_POSITIONS,
+  parsePositions,
   checkCertificateEligibility,
   streamCertificatesPdf,
 } = require('../utils/certificates');
@@ -90,7 +91,10 @@ router.post(
         background_image_path: bgFile ? `/uploads/${bgFile.filename}` : null,
         logo_path: logoFile ? `/uploads/${logoFile.filename}` : null,
         signature_path: sigFile ? `/uploads/${sigFile.filename}` : null,
-        body_text: req.body?.body_text || 'This is to certify that {{student_name}} has successfully completed {{course_title}}.',
+        body_text:
+          req.body?.body_text !== undefined
+            ? req.body.body_text
+            : 'This is to certify that {{student_name}} has successfully completed {{course_title}}.',
         positions_json: JSON.stringify(positions),
         min_attendance_pct: Number(req.body?.min_attendance_pct ?? 75),
         min_marks_pct: Number(req.body?.min_marks_pct ?? 40),
@@ -172,7 +176,12 @@ router.post('/request', requireAuth, async (req, res, next) => {
     }
 
     if (!resolvedName) {
-      return sendError(res, 400, 'VALIDATION_ERROR', 'Student name is required');
+      const tplPos = parsePositions(template.positions_json);
+      if (tplPos.studentName?.enabled === false) {
+        resolvedName = 'Recipient';
+      } else {
+        return sendError(res, 400, 'VALIDATION_ERROR', 'Student name is required');
+      }
     }
 
     const item = await Certificate.create({

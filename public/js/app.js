@@ -4,6 +4,7 @@ const state = {
   activeTab: 'overview',
   ttView: 'grid',
   feeSubTab: 'records',
+  attSubTab: 'mark',
 };
 
 function hasPerm(action) {
@@ -328,6 +329,9 @@ const ICONS = {
   users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
   groups: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
   timetable: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+  syllabus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>',
+  ptm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+  calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><circle cx="8.5" cy="14.5" r="1" fill="currentColor"/><circle cx="12" cy="14.5" r="1" fill="currentColor"/><circle cx="15.5" cy="14.5" r="1" fill="currentColor"/></svg>',
   attendance: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
   notices: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
   assignments: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/></svg>',
@@ -359,6 +363,15 @@ function getSidebarTabs() {
   }
   if (hasPerm('timetable:read')) {
     tabs.push({ id: 'timetable', label: 'Timetable', icon: 'timetable' });
+  }
+  if (hasPerm('syllabus:read')) {
+    tabs.push({ id: 'syllabus', label: 'Syllabus', icon: 'syllabus' });
+  }
+  if (hasPerm('calendar:read')) {
+    tabs.push({ id: 'calendar', label: 'Academic Calendar', icon: 'calendar' });
+  }
+  if (hasPerm('ptm:read')) {
+    tabs.push({ id: 'ptm', label: 'PTM & Doubt Slots', icon: 'ptm' });
   }
   if (isModuleOn('attendance') && (hasPerm('attendance:mark') || hasPerm('attendance:read_all') || hasPerm('attendance:read_assigned') || hasPerm('attendance:read_own'))) {
     tabs.push({ id: 'attendance', label: 'Attendance', icon: 'attendance' });
@@ -421,7 +434,7 @@ function renderSidebar() {
   });
 }
 
-async function donutSvg(pct, label) {
+function donutSvg(pct, label) {
   const r = 38;
   const circ = 2 * Math.PI * r;
   const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
@@ -480,6 +493,7 @@ async function renderOverview() {
       <div class="stat-card"><div class="stat-top"><span class="stat-label">Assigned ${escapeHtml(L('groupPlural', 'Groups'))}</span></div><div class="stat-value">${m.assignedGroups ?? 0}</div></div>
       <div class="stat-card"><div class="stat-top"><span class="stat-label">Assigned Students</span></div><div class="stat-value">${m.assignedStudents ?? 0}</div></div>
       <div class="stat-card"><div class="stat-top"><span class="stat-label">Attendance Average</span></div><div class="stat-value">${m.attendanceAverage ?? 0}%</div></div>
+      <div class="stat-card"><div class="stat-top"><span class="stat-label">Fees Collected</span></div><div class="stat-value">INR ${(m.feesCollected ?? 0).toLocaleString('en-IN')}</div><div class="stat-sub">Due INR ${(m.feesDue ?? 0).toLocaleString('en-IN')}</div></div>
     `;
   } else {
     statsHtml = `
@@ -785,7 +799,10 @@ async function renderStudentsTab() {
       <div class="card">
         <div class="card-header">
           <h3>Enroll New Student</h3>
-          <button type="button" id="openCsvImportBtn" class="btn btn-secondary btn-sm">Bulk CSV Import</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="openBulkPromoteBtn" class="btn btn-primary btn-sm">Bulk Promote</button>
+            <button type="button" id="openCsvImportBtn" class="btn btn-secondary btn-sm">Bulk CSV Import</button>
+          </div>
         </div>
         <form id="enrollStudentForm" class="form-grid">
           <div class="form-group"><label>Full Name</label><input name="name" class="form-control" required /></div>
@@ -823,6 +840,107 @@ async function renderStudentsTab() {
   `;
 
   attachTableFilter('stuTable', 'stuSearch', [{ id: 'stuGroupFilter', attr: 'group' }]);
+
+  document.getElementById('openBulkPromoteBtn')?.addEventListener('click', () => {
+    if (groups.length < 2) {
+      return showFeedback(`Create at least two ${L('groupPlural', 'groups').toLowerCase()} before bulk promoting`, 'error');
+    }
+    const modalHtml = `
+      <form id="bulkPromoteForm" style="display:flex;flex-direction:column;gap:14px;">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>From ${escapeHtml(gLabel)}</label>
+            <select id="bpSourceGroup" class="form-control" required>${groupOpts}</select>
+          </div>
+          <div class="form-group">
+            <label>To Next ${escapeHtml(gLabel)}</label>
+            <select id="bpTargetGroup" class="form-control" required>${groupOpts}</select>
+          </div>
+          <div class="form-group" style="grid-column:1 / -1;">
+            <label>New Academic Session (Optional)</label>
+            <input id="bpSession" class="form-control" placeholder="e.g. 2027-28" />
+          </div>
+        </div>
+        <div style="border:1px solid #e2e8f0;border-radius:10px;padding:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <strong>Students to Promote</strong>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+              <input type="checkbox" id="bpSelectAll" checked /> Select All
+            </label>
+          </div>
+          <div id="bpStudentList" style="max-height:180px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
+          <input type="checkbox" id="bpArchiveSource" />
+          Archive source ${escapeHtml(gLabel.toLowerCase())} after promotion
+        </label>
+        <div class="modal-actions">
+          <button type="button" id="cancelBulkPromote" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Confirm Bulk Promote</button>
+        </div>
+      </form>
+    `;
+    openModal(`Bulk Promote ${L('group', 'Group')}`, modalHtml);
+
+    const srcEl = document.getElementById('bpSourceGroup');
+    const tgtEl = document.getElementById('bpTargetGroup');
+    if (groups.length >= 2 && tgtEl) tgtEl.value = String(groups[1].id);
+
+    const renderSourceStudents = () => {
+      const listEl = document.getElementById('bpStudentList');
+      const selAllEl = document.getElementById('bpSelectAll');
+      const srcId = srcEl.value;
+      const matching = students.filter((s) => String((s.enrollments || [])[0]?.group_id || '') === String(srcId));
+      if (!matching.length) {
+        listEl.innerHTML = `<div class="muted" style="font-size:13px;">No active students in this ${escapeHtml(gLabel.toLowerCase())}</div>`;
+        if (selAllEl) selAllEl.checked = false;
+        return;
+      }
+      if (selAllEl) selAllEl.checked = true;
+      listEl.innerHTML = matching
+        .map(
+          (s) => `
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;padding:4px 6px;border-radius:6px;cursor:pointer;">
+            <input type="checkbox" class="bp-stu-cb" value="${s.id}" checked />
+            <span>${escapeHtml(s.user?.name || 'Student')} (${escapeHtml(s.roll_number)})</span>
+          </label>`
+        )
+        .join('');
+    };
+
+    renderSourceStudents();
+    srcEl?.addEventListener('change', renderSourceStudents);
+    document.getElementById('bpSelectAll')?.addEventListener('change', (e) => {
+      document.querySelectorAll('.bp-stu-cb').forEach((cb) => {
+        cb.checked = e.target.checked;
+      });
+    });
+    document.getElementById('cancelBulkPromote')?.addEventListener('click', closeModal);
+    document.getElementById('bulkPromoteForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const selectedIds = Array.from(document.querySelectorAll('.bp-stu-cb:checked')).map((cb) => Number(cb.value));
+      if (!selectedIds.length) {
+        return showFeedback('Select at least one student to promote', 'error');
+      }
+      try {
+        const res = await apiRequest('/api/users/students/bulk-promote', {
+          method: 'POST',
+          body: JSON.stringify({
+            source_group_id: Number(srcEl.value),
+            target_group_id: Number(tgtEl.value),
+            student_ids: selectedIds,
+            academic_session: document.getElementById('bpSession').value.trim() || undefined,
+            archive_source: Boolean(document.getElementById('bpArchiveSource')?.checked),
+          }),
+        });
+        showFeedback(res.message);
+        closeModal();
+        loadActiveTab();
+      } catch (err) {
+        showFeedback(err.message, 'error');
+      }
+    });
+  });
 
   document.querySelectorAll('.stu-photo-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1694,8 +1812,9 @@ function renderSettings() {
         </div>
         <div class="form-grid">
           <div class="form-group">
-            <label>Holidays (comma separated YYYY-MM-DD)</label>
-            <input id="setHolidays" class="form-control" value="${escapeHtml((c.holidays || []).join(', '))}" placeholder="2026-01-26, 2026-08-15" />
+            <label>Holidays (Pick date from calendar)</label>
+            <div style="max-width:240px;"><input id="holidayPickerInput" type="date" class="form-control" /></div>
+            <div id="holidayChipsWrap" class="holiday-chips"></div>
           </div>
           <div class="form-group">
             <label>Guardian Contact Fields</label>
@@ -1719,6 +1838,58 @@ function renderSettings() {
     </form>
   `;
 
+  const holidayList = Array.isArray(c.holidays) ? [...c.holidays] : [];
+  const fmtHoliday = (iso) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const [y, m, d] = iso.split('-').map(Number);
+    return `${String(d).padStart(2, '0')} ${months[m - 1]} ${y}`;
+  };
+  const renderHolidayChips = () => {
+    const wrap = document.getElementById('holidayChipsWrap');
+    if (!wrap) return;
+    if (holidayList.length === 0) {
+      wrap.innerHTML = '<span style="font-size:12.5px;color:var(--muted);">No holidays added yet.</span>';
+      return;
+    }
+    wrap.innerHTML = holidayList
+      .sort()
+      .map(
+        (iso) => `
+        <span class="holiday-chip">
+          <span>${escapeHtml(fmtHoliday(iso))}</span>
+          <button type="button" class="holiday-chip-del" data-hdel="${escapeHtml(iso)}" aria-label="Remove">&times;</button>
+        </span>`
+      )
+      .join('');
+    wrap.querySelectorAll('[data-hdel]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const idx = holidayList.indexOf(b.dataset.hdel);
+        if (idx !== -1) holidayList.splice(idx, 1);
+        renderHolidayChips();
+      });
+    });
+  };
+  renderHolidayChips();
+
+  const addHolidayFromPicker = () => {
+    const inp = document.getElementById('holidayPickerInput');
+    const val = inp?.value;
+    if (val && !holidayList.includes(val)) {
+      holidayList.push(val);
+      renderHolidayChips();
+    }
+    if (inp) {
+      inp.value = '';
+      inp.dispatchEvent(new Event('change'));
+    }
+  };
+
+  document.getElementById('holidayPickerInput')?.addEventListener('change', () => {
+    const inp = document.getElementById('holidayPickerInput');
+    if (inp && inp.value) addHolidayFromPicker();
+  });
+
   document.getElementById('settingsForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
@@ -1736,10 +1907,7 @@ function renderSettings() {
         payload.modules[cb.dataset.mod] = cb.checked;
       });
       payload.workingDays = Array.from(document.querySelectorAll('.settings-day-cb:checked')).map((cb) => cb.value);
-      payload.holidays = (document.getElementById('setHolidays')?.value || '')
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
+      payload.holidays = [...holidayList];
       payload.parentContact = Boolean(document.getElementById('setParentContact')?.checked);
 
       const res = await apiRequest('/api/settings', { method: 'PUT', body: JSON.stringify(payload) });
@@ -1754,20 +1922,476 @@ function renderSettings() {
   });
 }
 
+async function renderPtmTab() {
+  const gLabel = L('group', 'Group');
+  const canManage = hasPerm('ptm:manage');
+  const canBook = hasPerm('ptm:book');
+  const today = new Date().toISOString().slice(0, 10);
+  setHeader('PTM & Doubt Clearing Slots', 'Schedule and book one-on-one parent teacher meetings or doubt sessions');
+
+  const [ptmRes, groupsRes] = await Promise.all([
+    apiRequest('/api/ptm'),
+    canManage && hasPerm('groups:read') ? apiRequest('/api/groups?limit=100') : Promise.resolve({ items: [] }),
+  ]);
+
+  const slots = ptmRes.items || [];
+  const groups = groupsRes.items || [];
+  const openCount = slots.filter((s) => s.status === 'open').length;
+  const bookedCount = slots.filter((s) => s.status === 'booked').length;
+  const completedCount = slots.filter((s) => s.status === 'completed').length;
+
+  const groupOpts = groups
+    .map((g) => `<option value="${g.id}">${escapeHtml(g.name)} ${g.section ? `(${escapeHtml(g.section)})` : ''}</option>`)
+    .join('');
+
+  const hourOpts = Array.from({ length: 12 }, (_, idx) => {
+    const h = idx + 1;
+    return `<option value="${h}">${h}</option>`;
+  }).join('');
+
+  const minOpts = ['00', '15', '30', '45'].map((m) => `<option value="${m}">${m}</option>`).join('');
+
+  const createCard = canManage
+    ? `
+      <div class="card">
+        <h3>Create PTM or Doubt Slot</h3>
+        <form id="ptmCreateForm" class="form-grid" style="margin-top:12px;">
+          <div class="form-group"><label>Session Title</label>
+            <input type="text" id="ptmTitle" class="form-control" placeholder="Doubt Clearing or PTM" required />
+          </div>
+          <div class="form-group"><label>Date</label>
+            <input type="date" id="ptmDate" class="form-control" value="${today}" required />
+          </div>
+          <div class="form-group"><label>Start Time</label>
+            <div style="display:flex;gap:6px;">
+              <select id="ptmStartH" class="form-control">${hourOpts.replace('value="10"', 'value="10" selected')}</select>
+              <select id="ptmStartM" class="form-control">${minOpts}</select>
+              <select id="ptmStartAp" class="form-control"><option value="AM" selected>AM</option><option value="PM">PM</option></select>
+            </div>
+          </div>
+          <div class="form-group"><label>End Time</label>
+            <div style="display:flex;gap:6px;">
+              <select id="ptmEndH" class="form-control">${hourOpts.replace('value="10"', 'value="10" selected')}</select>
+              <select id="ptmEndM" class="form-control">${minOpts.replace('value="30"', 'value="30" selected')}</select>
+              <select id="ptmEndAp" class="form-control"><option value="AM" selected>AM</option><option value="PM">PM</option></select>
+            </div>
+          </div>
+          <div class="form-group"><label>${escapeHtml(gLabel)} (Optional)</label>
+            <select id="ptmGroup" class="form-control"><option value="">All Assigned Students</option>${groupOpts}</select>
+          </div>
+          <div class="form-group"><label>Meeting Mode</label>
+            <select id="ptmMode" class="form-control">
+              <option value="in_person">In Person</option>
+              <option value="online">Online</option>
+            </select>
+          </div>
+          <div class="form-group" style="grid-column:1 / -1;"><label>Meeting Link or Room</label>
+            <input type="text" id="ptmLink" class="form-control" placeholder="Zoom or Meet link or Room number (optional)" />
+          </div>
+          <div style="grid-column:1 / -1;">
+            <button type="submit" class="btn btn-primary">Publish Slot</button>
+          </div>
+        </form>
+      </div>
+    `
+    : '';
+
+  const statusBadge = (st) => {
+    if (st === 'open') return '<span class="badge badge-info">Open</span>';
+    if (st === 'booked') return '<span class="badge badge-warn">Booked</span>';
+    if (st === 'completed') return '<span class="badge badge-success">Completed</span>';
+    return '<span class="badge badge-danger">Cancelled</span>';
+  };
+
+  const rows = slots
+    .map((s) => {
+      const stuName = s.bookedStudent?.user?.name || '';
+      const stuRoll = s.bookedStudent?.roll_number ? ` (${s.bookedStudent.roll_number})` : '';
+      const modeLabel = s.meeting_mode === 'online' ? 'Online' : 'In Person';
+      let actions = '';
+      if (canBook && !canManage) {
+        if (s.status === 'open') {
+          actions = `
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <input type="text" class="ptm-book-note" data-id="${s.id}" placeholder="Topic or doubt note" style="min-width:140px;padding:6px 10px;" />
+              <button type="button" class="btn btn-primary btn-sm ptm-book-btn" data-id="${s.id}">Book Slot</button>
+            </div>`;
+        } else if (s.status === 'booked') {
+          actions = `<button type="button" class="btn btn-secondary btn-sm ptm-cancel-btn" data-id="${s.id}">Cancel Booking</button>`;
+        }
+      } else if (canManage) {
+        actions = `
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${s.status === 'booked' ? `<button type="button" class="btn btn-primary btn-sm ptm-status-btn" data-id="${s.id}" data-status="completed">Mark Completed</button>` : ''}
+            ${s.status === 'open' || s.status === 'booked' ? `<button type="button" class="btn btn-secondary btn-sm ptm-cancel-btn" data-id="${s.id}">Cancel</button>` : ''}
+            <button type="button" class="btn btn-danger btn-sm ptm-del-btn" data-id="${s.id}">Delete</button>
+          </div>`;
+      }
+
+      return `
+        <tr>
+          <td><strong>${escapeHtml(s.slot_date)}</strong><div class="muted" style="font-size:12px;">${escapeHtml(s.start_time)} to ${escapeHtml(s.end_time)}</div></td>
+          <td><strong>${escapeHtml(s.title)}</strong>${s.meeting_link ? `<div class="muted" style="font-size:12px;">${escapeHtml(s.meeting_link)}</div>` : ''}</td>
+          <td>${s.teacher ? escapeHtml(s.teacher.name) : ''}</td>
+          <td>${s.group ? `${escapeHtml(s.group.name)} ${s.group.section ? `(${escapeHtml(s.group.section)})` : ''}` : 'All'}</td>
+          <td>${modeLabel}</td>
+          <td>${statusBadge(s.status)}</td>
+          <td>${stuName ? `${escapeHtml(stuName)}${escapeHtml(stuRoll)}${s.booking_note ? `<div class="muted" style="font-size:12px;">${escapeHtml(s.booking_note)}</div>` : ''}` : '<span class="muted">Not booked</span>'}</td>
+          <td>${actions || '<span class="muted">None</span>'}</td>
+        </tr>`;
+    })
+    .join('');
+
+  document.getElementById('viewContainer').innerHTML = `
+    <div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+      <div><strong>Slot Summary</strong></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <span class="badge badge-info">${openCount} Open</span>
+        <span class="badge badge-warn">${bookedCount} Booked</span>
+        <span class="badge badge-success">${completedCount} Completed</span>
+      </div>
+    </div>
+    ${createCard}
+    <div class="card">
+      <h3>Available & Booked Slots</h3>
+      <div class="table-wrap" style="margin-top:10px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Date & Time</th>
+              <th>Session</th>
+              <th>Teacher</th>
+              <th>${escapeHtml(gLabel)}</th>
+              <th>Mode</th>
+              <th>Status</th>
+              <th>Booked By</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>${rows || '<tr><td colspan="8" class="muted">No PTM or doubt slots available</td></tr>'}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('ptmCreateForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const startTime = `${document.getElementById('ptmStartH').value}:${document.getElementById('ptmStartM').value} ${document.getElementById('ptmStartAp').value}`;
+      const endTime = `${document.getElementById('ptmEndH').value}:${document.getElementById('ptmEndM').value} ${document.getElementById('ptmEndAp').value}`;
+      const gVal = document.getElementById('ptmGroup').value;
+      const res = await apiRequest('/api/ptm', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: document.getElementById('ptmTitle').value,
+          slot_date: document.getElementById('ptmDate').value,
+          start_time: startTime,
+          end_time: endTime,
+          group_id: gVal ? Number(gVal) : null,
+          meeting_mode: document.getElementById('ptmMode').value,
+          meeting_link: document.getElementById('ptmLink').value,
+        }),
+      });
+      showFeedback(res.message);
+      loadActiveTab();
+    } catch (err) {
+      showFeedback(err.message, 'error');
+    }
+  });
+
+  document.querySelectorAll('.ptm-book-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        const noteEl = document.querySelector(`.ptm-book-note[data-id="${btn.dataset.id}"]`);
+        const res = await apiRequest(`/api/ptm/${btn.dataset.id}/book`, {
+          method: 'PUT',
+          body: JSON.stringify({ booking_note: noteEl ? noteEl.value : '' }),
+        });
+        showFeedback(res.message);
+        loadActiveTab();
+      } catch (err) {
+        showFeedback(err.message, 'error');
+      }
+    });
+  });
+
+  document.querySelectorAll('.ptm-cancel-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await apiRequest(`/api/ptm/${btn.dataset.id}/cancel`, { method: 'PUT' });
+        showFeedback(res.message);
+        loadActiveTab();
+      } catch (err) {
+        showFeedback(err.message, 'error');
+      }
+    });
+  });
+
+  document.querySelectorAll('.ptm-status-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await apiRequest(`/api/ptm/${btn.dataset.id}/status`, {
+          method: 'PUT',
+          body: JSON.stringify({ status: btn.dataset.status }),
+        });
+        showFeedback(res.message);
+        loadActiveTab();
+      } catch (err) {
+        showFeedback(err.message, 'error');
+      }
+    });
+  });
+
+  document.querySelectorAll('.ptm-del-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await apiRequest(`/api/ptm/${btn.dataset.id}`, { method: 'DELETE' });
+        showFeedback(res.message);
+        loadActiveTab();
+      } catch (err) {
+        showFeedback(err.message, 'error');
+      }
+    });
+  });
+}
+
+async function renderSyllabusTab() {
+  const gLabel = L('group', 'Group');
+  const sLabel = L('subject', 'Subject');
+  const canManage = hasPerm('syllabus:manage');
+  setHeader('Syllabus & Topic Progress', `Track unit completion across ${sLabel.toLowerCase()}s and ${gLabel.toLowerCase()}s`);
+
+  const selGroup = state.sylGroupId || '';
+  const selSubject = state.sylSubjectId || '';
+
+  const [sylRes, groupsRes, subjectsRes] = await Promise.all([
+    apiRequest('/api/syllabus'),
+    hasPerm('groups:read') ? apiRequest('/api/groups?limit=100') : Promise.resolve({ items: [] }),
+    hasPerm('subjects:read') ? apiRequest('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
+  ]);
+
+  const allItems = sylRes.items || [];
+  const items = allItems.filter(
+    (i) => (!selGroup || String(i.group_id) === String(selGroup)) && (!selSubject || String(i.subject_id) === String(selSubject))
+  );
+  const completedCount = items.filter((i) => i.status === 'completed').length;
+  const inProgressCount = items.filter((i) => i.status === 'in_progress').length;
+  const pendingCount = items.filter((i) => i.status === 'pending').length;
+  const summary = {
+    total: items.length,
+    completed: completedCount,
+    in_progress: inProgressCount,
+    pending: pendingCount,
+    percent: items.length > 0 ? Math.round((completedCount / items.length) * 100) : 0,
+  };
+  const groups = groupsRes.items || [];
+  const subjects = subjectsRes.items || [];
+
+  const uniqueSubjects = subjects.length > 0
+    ? subjects
+    : Array.from(new Map(allItems.filter((i) => i.subject).map((i) => [i.subject.id, i.subject])).values());
+
+  const groupOpts = groups
+    .map((g) => `<option value="${g.id}" ${String(g.id) === String(selGroup) ? 'selected' : ''}>${escapeHtml(g.name)} ${g.section ? `(${escapeHtml(g.section)})` : ''}</option>`)
+    .join('');
+  const subjectOpts = uniqueSubjects
+    .map((s) => `<option value="${s.id}" ${String(s.id) === String(selSubject) ? 'selected' : ''}>${escapeHtml(s.name)}</option>`)
+    .join('');
+
+  const addGroupOpts = groups
+    .map((g) => `<option value="${g.id}">${escapeHtml(g.name)} ${g.section ? `(${escapeHtml(g.section)})` : ''}</option>`)
+    .join('');
+  const addSubjectOpts = subjects
+    .map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`)
+    .join('');
+
+  const statusBadge = (st) => {
+    if (st === 'completed') return '<span class="badge badge-success">Completed</span>';
+    if (st === 'in_progress') return '<span class="badge badge-info">In Progress</span>';
+    return '<span class="badge badge-warn">Pending</span>';
+  };
+
+  const addCard = canManage
+    ? `
+      <div class="card">
+        <h3>Add Syllabus Topic</h3>
+        <form id="addSyllabusForm" class="form-grid" style="margin-top:12px;">
+          <div class="form-group"><label>${escapeHtml(gLabel)}</label>
+            <select id="sylAddGroup" class="form-control" required>${addGroupOpts}</select>
+          </div>
+          <div class="form-group"><label>${escapeHtml(sLabel)}</label>
+            <select id="sylAddSubject" class="form-control" required>${addSubjectOpts}</select>
+          </div>
+          <div class="form-group"><label>Unit Order</label>
+            <input type="number" id="sylAddOrder" class="form-control" min="1" max="999" value="${items.length + 1}" required />
+          </div>
+          <div class="form-group"><label>Topic Title</label>
+            <input type="text" id="sylAddTitle" class="form-control" placeholder="Chapter or topic title" required />
+          </div>
+          <div class="form-group" style="grid-column:1 / -1;"><label>Description</label>
+            <input type="text" id="sylAddDesc" class="form-control" placeholder="Key subtopics or notes (optional)" />
+          </div>
+          <div style="grid-column:1 / -1;">
+            <button type="submit" class="btn btn-primary">Add Topic</button>
+          </div>
+        </form>
+      </div>
+    `
+    : '';
+
+  const rows = items
+    .map(
+      (t) => `
+      <tr>
+        <td><strong>Unit ${t.unit_order}</strong></td>
+        <td>
+          <div><strong>${escapeHtml(t.title)}</strong></div>
+          ${t.description ? `<div class="muted" style="font-size:12px;">${escapeHtml(t.description)}</div>` : ''}
+        </td>
+        <td>${t.group ? `${escapeHtml(t.group.name)} ${t.group.section ? `(${escapeHtml(t.group.section)})` : ''}` : ''}</td>
+        <td>${t.subject ? escapeHtml(t.subject.name) : ''}</td>
+        <td>${statusBadge(t.status)}</td>
+        <td>${t.completed_date ? escapeHtml(t.completed_date) : 'Not yet'}</td>
+        ${
+          canManage
+            ? `<td style="white-space:nowrap;">
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  ${t.status !== 'in_progress' ? `<button type="button" class="btn btn-secondary btn-sm syl-status-btn" data-id="${t.id}" data-status="in_progress">In Progress</button>` : ''}
+                  ${t.status !== 'completed' ? `<button type="button" class="btn btn-primary btn-sm syl-status-btn" data-id="${t.id}" data-status="completed">Mark Completed</button>` : ''}
+                  ${t.status !== 'pending' ? `<button type="button" class="btn btn-secondary btn-sm syl-status-btn" data-id="${t.id}" data-status="pending">Reset</button>` : ''}
+                  <button type="button" class="btn btn-danger btn-sm syl-del-btn" data-id="${t.id}">Delete</button>
+                </div>
+              </td>`
+            : ''
+        }
+      </tr>`
+    )
+    .join('');
+
+  document.getElementById('viewContainer').innerHTML = `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+        <div>
+          <h3>Completion Progress</h3>
+          <div class="muted" style="margin-top:4px;">${summary.completed} of ${summary.total} topics completed (${summary.percent}%)</div>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <span class="badge badge-success">${summary.completed} Completed</span>
+          <span class="badge badge-info">${summary.in_progress} In Progress</span>
+          <span class="badge badge-warn">${summary.pending} Pending</span>
+        </div>
+      </div>
+      <div style="margin-top:12px;height:10px;background:#e2e8f0;border-radius:999px;overflow:hidden;">
+        <div style="height:100%;width:${summary.percent}%;background:#2563eb;transition:width .25s ease;"></div>
+      </div>
+      <div class="form-grid" style="margin-top:16px;">
+        ${groups.length > 0 ? `<div class="form-group"><label>Filter by ${escapeHtml(gLabel)}</label>
+          <select id="sylFilterGroup" class="form-control"><option value="">All ${escapeHtml(L('groupPlural', 'Groups'))}</option>${groupOpts}</select>
+        </div>` : ''}
+        <div class="form-group"><label>Filter by ${escapeHtml(sLabel)}</label>
+          <select id="sylFilterSubject" class="form-control"><option value="">All ${escapeHtml(L('subjectPlural', 'Subjects'))}</option>${subjectOpts}</select>
+        </div>
+      </div>
+    </div>
+    ${addCard}
+    <div class="card">
+      <h3>Syllabus Topics</h3>
+      <div class="table-wrap" style="margin-top:10px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Unit</th>
+              <th>Topic</th>
+              <th>${escapeHtml(gLabel)}</th>
+              <th>${escapeHtml(sLabel)}</th>
+              <th>Status</th>
+              <th>Completed On</th>
+              ${canManage ? '<th>Action</th>' : ''}
+            </tr>
+          </thead>
+          <tbody>${rows || `<tr><td colspan="${canManage ? 7 : 6}" class="muted">No syllabus topics found</td></tr>`}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('sylFilterGroup')?.addEventListener('change', (e) => {
+    state.sylGroupId = e.target.value;
+    loadActiveTab();
+  });
+  document.getElementById('sylFilterSubject')?.addEventListener('change', (e) => {
+    state.sylSubjectId = e.target.value;
+    loadActiveTab();
+  });
+
+  document.getElementById('addSyllabusForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await apiRequest('/api/syllabus', {
+        method: 'POST',
+        body: JSON.stringify({
+          group_id: Number(document.getElementById('sylAddGroup').value),
+          subject_id: Number(document.getElementById('sylAddSubject').value),
+          unit_order: Number(document.getElementById('sylAddOrder').value),
+          title: document.getElementById('sylAddTitle').value,
+          description: document.getElementById('sylAddDesc').value,
+        }),
+      });
+      showFeedback(res.message);
+      loadActiveTab();
+    } catch (err) {
+      showFeedback(err.message, 'error');
+    }
+  });
+
+  document.querySelectorAll('.syl-status-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await apiRequest(`/api/syllabus/${btn.dataset.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ status: btn.dataset.status }),
+        });
+        showFeedback(res.message);
+        loadActiveTab();
+      } catch (err) {
+        showFeedback(err.message, 'error');
+      }
+    });
+  });
+
+  document.querySelectorAll('.syl-del-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        const res = await apiRequest(`/api/syllabus/${btn.dataset.id}`, { method: 'DELETE' });
+        showFeedback(res.message);
+        loadActiveTab();
+      } catch (err) {
+        showFeedback(err.message, 'error');
+      }
+    });
+  });
+}
+
 async function renderAttendanceTab() {
   const gLabel = L('group', 'Group');
   const sLabel = L('subject', 'Subject');
   const canMark = hasPerm('attendance:mark');
+  const canApplyLeave = hasPerm('leaves:apply');
+  const canReviewLeave = hasPerm('leaves:review');
   const today = new Date().toISOString().slice(0, 10);
 
-  setHeader('Attendance', `Track daily or ${sLabel.toLowerCase()}-wise attendance and low-attendance alerts`);
+  setHeader('Attendance', `Track daily or ${sLabel.toLowerCase()}-wise attendance, leave requests, and alerts`);
 
-  const [attRes, reportRes, groupsRes, subjectsRes] = await Promise.all([
+  const [attRes, reportRes, groupsRes, subjectsRes, leavesRes] = await Promise.all([
     apiRequest('/api/attendance?limit=100'),
     apiRequest('/api/attendance/report'),
     canMark ? apiRequest('/api/groups?limit=100') : Promise.resolve({ items: [] }),
     canMark ? apiRequest('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
+    apiRequest('/api/leaves').catch(() => ({ items: [] })),
   ]);
+
+  const leaves = leavesRes.items || [];
+  const pendingLeavesCount = leaves.filter((l) => l.status === 'pending').length;
 
   const groups = groupsRes.items || [];
   const subjects = subjectsRes.items || [];
@@ -1840,40 +2464,145 @@ async function renderAttendanceTab() {
     })
     .join('');
 
+  const leaveRows = leaves
+    .map((l) => {
+      const bCls = l.status === 'approved' ? 'badge-success' : l.status === 'rejected' ? 'badge-danger' : 'badge-warning';
+      return `
+        <tr>
+          <td><div style="display:flex;align-items:center;gap:10px;">${avatarBadgeHtml(l.student?.user)}<strong>${escapeHtml(l.student?.user?.name || 'Student')}</strong></div></td>
+          <td>${escapeHtml(l.group ? `${l.group.name} ${l.group.section || ''}` : 'N/A')}</td>
+          <td>${escapeHtml(l.from_date)} to ${escapeHtml(l.to_date)}</td>
+          <td>${escapeHtml(l.reason)}</td>
+          <td><span class="badge ${bCls}">${escapeHtml(l.status)}</span></td>
+          <td>${escapeHtml(l.review_note || (l.reviewer ? `By ${l.reviewer.name}` : 'N/A'))}</td>
+          ${
+            canReviewLeave
+              ? `<td>
+                  ${
+                    l.status === 'pending'
+                      ? `<div style="display:flex;gap:6px;">
+                           <button type="button" class="btn btn-primary btn-sm review-leave-btn" data-id="${l.id}" data-status="approved">Approve</button>
+                           <button type="button" class="btn btn-danger btn-sm review-leave-btn" data-id="${l.id}" data-status="rejected">Reject</button>
+                         </div>`
+                      : 'Reviewed'
+                  }
+                </td>`
+              : ''
+          }
+        </tr>`;
+    })
+    .join('');
+
+  const applyLeaveCard = canApplyLeave
+    ? `
+      <div class="card">
+        <div class="card-header"><h3>Apply for Leave</h3></div>
+        <form id="applyLeaveForm" class="form-grid">
+          <div class="form-group"><label>From Date</label><input name="from_date" type="date" class="form-control" value="${today}" required /></div>
+          <div class="form-group"><label>To Date</label><input name="to_date" type="date" class="form-control" value="${today}" required /></div>
+          <div class="form-group" style="grid-column:1 / -1;"><label>Reason</label><input name="reason" class="form-control" placeholder="Reason for leave" required /></div>
+          <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Submit Leave Request</button></div>
+        </form>
+      </div>`
+    : '';
+
+  const attSubTab = state.attSubTab === 'leaves' ? 'leaves' : 'mark';
+
   document.getElementById('viewContainer').innerHTML = `
-    ${markCard}
-    <div class="card">
-      <div class="card-header">
-        <h3>Attendance Summary Report</h3>
-        <span class="badge badge-info">Alert below ${reportRes.threshold}%</span>
+    <div class="sub-tabs">
+      <button type="button" class="sub-tab-btn ${attSubTab === 'mark' ? 'active' : ''}" data-att-tab="mark">Attendance &amp; Log</button>
+      <button type="button" class="sub-tab-btn ${attSubTab === 'leaves' ? 'active' : ''}" data-att-tab="leaves">Leave Requests (${pendingLeavesCount} pending)</button>
+    </div>
+
+    <div id="attMainPane" style="display:${attSubTab === 'mark' ? 'block' : 'none'};">
+      ${markCard}
+      <div class="card">
+        <div class="card-header">
+          <h3>Attendance Summary Report</h3>
+          <span class="badge badge-info">Alert below ${reportRes.threshold}%</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Student</th><th>${escapeHtml(L('rollLabel', 'Roll No'))}</th><th>${escapeHtml(gLabel)}</th><th>Breakdown</th><th>Percentage</th></tr></thead>
+            <tbody>${reportRows || '<tr><td colspan="5" class="empty-state">No attendance records yet.</td></tr>'}</tbody>
+          </table>
+        </div>
       </div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Student</th><th>${escapeHtml(L('rollLabel', 'Roll No'))}</th><th>${escapeHtml(gLabel)}</th><th>Breakdown</th><th>Percentage</th></tr></thead>
-          <tbody>${reportRows || '<tr><td colspan="5" class="empty-state">No attendance records yet.</td></tr>'}</tbody>
-        </table>
+      <div class="card">
+        <div class="card-header"><h3>Attendance Log</h3></div>
+        <div class="toolbar">
+          <input id="attLogSearch" class="form-control search-input" placeholder="Search student, date, ${escapeHtml(sLabel.toLowerCase())}..." />
+          <select id="attLogStatus" class="form-control filter-select">
+            <option value="">All Statuses</option>
+            <option value="present">Present</option>
+            <option value="absent">Absent</option>
+            <option value="late">Late</option>
+            <option value="leave">Leave</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table id="attLogTable">
+            <thead><tr><th>Date</th><th>Student</th><th>${escapeHtml(gLabel)}</th><th>${escapeHtml(sLabel)}</th><th>Status</th></tr></thead>
+            <tbody>${logRows || '<tr><td colspan="5" class="empty-state">No logs yet.</td></tr>'}</tbody>
+          </table>
+        </div>
       </div>
     </div>
-    <div class="card">
-      <div class="card-header"><h3>Attendance Log</h3></div>
-      <div class="toolbar">
-        <input id="attLogSearch" class="form-control search-input" placeholder="Search student, date, ${escapeHtml(sLabel.toLowerCase())}..." />
-        <select id="attLogStatus" class="form-control filter-select">
-          <option value="">All Statuses</option>
-          <option value="present">Present</option>
-          <option value="absent">Absent</option>
-          <option value="late">Late</option>
-          <option value="leave">Leave</option>
-        </select>
-      </div>
-      <div class="table-wrap">
-        <table id="attLogTable">
-          <thead><tr><th>Date</th><th>Student</th><th>${escapeHtml(gLabel)}</th><th>${escapeHtml(sLabel)}</th><th>Status</th></tr></thead>
-          <tbody>${logRows || '<tr><td colspan="5" class="empty-state">No logs yet.</td></tr>'}</tbody>
-        </table>
+
+    <div id="attLeavesPane" style="display:${attSubTab === 'leaves' ? 'block' : 'none'};">
+      ${applyLeaveCard}
+      <div class="card">
+        <div class="card-header"><h3>Leave Requests</h3></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Student</th><th>${escapeHtml(gLabel)}</th><th>Dates</th><th>Reason</th><th>Status</th><th>Note</th>${canReviewLeave ? '<th>Action</th>' : ''}</tr></thead>
+            <tbody>${leaveRows || `<tr><td colspan="${canReviewLeave ? 7 : 6}" class="empty-state">No leave requests yet.</td></tr>`}</tbody>
+          </table>
+        </div>
       </div>
     </div>
   `;
+
+  document.querySelectorAll('[data-att-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.attSubTab = btn.dataset.attTab;
+      document.querySelectorAll('[data-att-tab]').forEach((b) => b.classList.toggle('active', b === btn));
+      const pMain = document.getElementById('attMainPane');
+      const pLv = document.getElementById('attLeavesPane');
+      if (pMain) pMain.style.display = state.attSubTab === 'mark' ? 'block' : 'none';
+      if (pLv) pLv.style.display = state.attSubTab === 'leaves' ? 'block' : 'none';
+    });
+  });
+
+  document.getElementById('applyLeaveForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await apiRequest('/api/leaves', {
+        method: 'POST',
+        body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())),
+      });
+      showFeedback(res.message);
+      loadActiveTab();
+    } catch (err) {
+      showFeedback(err.message, 'error');
+    }
+  });
+
+  document.querySelectorAll('.review-leave-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const status = btn.dataset.status;
+      try {
+        const res = await apiRequest(`/api/leaves/${btn.dataset.id}/review`, {
+          method: 'PUT',
+          body: JSON.stringify({ status }),
+        });
+        showFeedback(res.message);
+        loadActiveTab();
+      } catch (err) {
+        showFeedback(err.message, 'error');
+      }
+    });
+  });
 
   attachTableFilter('attLogTable', 'attLogSearch', [{ id: 'attLogStatus', attr: 'status' }]);
 
@@ -2337,6 +3066,8 @@ async function renderQuizzesTab() {
           ${
             canManage
               ? `<span class="badge badge-info">Active</span>`
+              : q.my_attempt
+              ? `<span class="badge badge-success">${q.my_attempt.score !== null && q.my_attempt.score !== undefined ? `Score ${q.my_attempt.score}/${q.my_attempt.max_score}` : 'Attempted'}</span>`
               : `<button type="button" class="btn btn-primary btn-sm attempt-quiz-btn" data-id="${q.id}">Attempt</button>`
           }
         </td>
@@ -2571,6 +3302,7 @@ async function renderQuizzesTab() {
               const res = await apiRequest(`/api/quizzes/${q.id}/attempt`, { method: 'POST', body: JSON.stringify({ answers }) });
               closeModal();
               showFeedback(res.message);
+              loadActiveTab();
             } catch (err) {
               showFeedback(err.message, 'error');
             }
@@ -2650,14 +3382,24 @@ async function renderResultsTab() {
     : '';
 
   const examRows = exams
-    .map(
-      (ex) => `
+    .map((ex) => {
+      const myMarkCell = !canManage
+        ? `<td>${
+            ex.my_mark
+              ? ex.my_mark.appeared && ex.my_mark.marks_obtained !== null
+                ? `<strong>${ex.my_mark.marks_obtained} / ${ex.max_marks}</strong> <span class="badge badge-success">${escapeHtml(ex.my_mark.gradeDisplay)}</span>`
+                : '<span class="badge badge-danger">Absent</span>'
+              : '<span class="muted">Pending</span>'
+          }</td>`
+        : '';
+      return `
       <tr>
         <td>${escapeHtml(ex.exam_date)}</td>
         <td><strong>${escapeHtml(ex.title)}</strong></td>
         <td>${escapeHtml(ex.group?.name || 'N/A')}</td>
         <td>${escapeHtml(ex.subject?.name || 'N/A')}</td>
         <td>${ex.max_marks}</td>
+        ${myMarkCell}
         ${
           canManage
             ? `<td>
@@ -2666,8 +3408,8 @@ async function renderResultsTab() {
                </td>`
             : ''
         }
-      </tr>`
-    )
+      </tr>`;
+    })
     .join('');
 
   document.getElementById('viewContainer').innerHTML = `
@@ -2683,8 +3425,8 @@ async function renderResultsTab() {
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Date</th><th>Title</th><th>${escapeHtml(gLabel)}</th><th>${escapeHtml(sLabel)}</th><th>Max Marks</th>${canManage ? '<th>Action</th>' : ''}</tr></thead>
-          <tbody>${examRows || `<tr><td colspan="${canManage ? 6 : 5}" class="empty-state">No exams scheduled.</td></tr>`}</tbody>
+          <thead><tr><th>Date</th><th>Title</th><th>${escapeHtml(gLabel)}</th><th>${escapeHtml(sLabel)}</th><th>Max Marks</th>${canManage ? '<th>Action</th>' : '<th>My Marks</th>'}</tr></thead>
+          <tbody>${examRows || '<tr><td colspan="6" class="empty-state">No exams scheduled.</td></tr>'}</tbody>
         </table>
       </div>
     </div>
@@ -2705,28 +3447,46 @@ async function renderResultsTab() {
     document.querySelectorAll('.enter-marks-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const examId = Number(btn.dataset.id);
-        const stuRes = await apiRequest(`/api/users/students?group_id=${btn.dataset.gid}&limit=100`);
+        const [stuRes, marksRes] = await Promise.all([
+          apiRequest(`/api/users/students?group_id=${btn.dataset.gid}&limit=100`),
+          apiRequest(`/api/results/marks/${examId}`).catch(() => ({ items: [] })),
+        ]);
         const stus = stuRes.items || [];
+        const existingMap = new Map((marksRes.items || []).map((m) => [String(m.student_id), m]));
         const rows = stus
-          .map(
-            (s) => `
+          .map((s) => {
+            const existing = existingMap.get(String(s.id));
+            const val = existing && existing.marks_obtained !== null && existing.marks_obtained !== undefined ? existing.marks_obtained : '';
+            return `
           <tr data-sid="${s.id}">
             <td><strong>${escapeHtml(s.user?.name)}</strong> (${escapeHtml(s.roll_number)})</td>
-            <td><input type="number" class="form-control mk-val" placeholder="Marks" style="min-width:95px;max-width:120px;" /></td>
-            <td><button type="button" class="btn btn-primary btn-sm save-mk-btn">Save</button></td>
-          </tr>`
-          )
+            <td><input type="number" class="form-control mk-val" value="${escapeHtml(String(val))}" min="0" step="0.5" placeholder="Marks" style="min-width:95px;max-width:120px;" /></td>
+            <td><button type="button" class="btn ${val !== '' ? 'btn-secondary' : 'btn-primary'} btn-sm save-mk-btn">${val !== '' ? 'Update' : 'Save'}</button></td>
+          </tr>`;
+          })
           .join('');
         openModal('Enter Marks', `<div class="table-wrap"><table><thead><tr><th>Student</th><th>Marks</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table></div>`, { wide: true });
         document.getElementById('appModalBody').querySelectorAll('.save-mk-btn').forEach((sBtn) => {
           sBtn.addEventListener('click', async () => {
             const tr = sBtn.closest('tr');
+            const rawVal = String(tr.querySelector('.mk-val').value ?? '').trim();
+            if (rawVal === '') {
+              return showFeedback('Please enter marks before saving', 'error');
+            }
             try {
               await apiRequest('/api/results/marks', {
                 method: 'POST',
-                body: JSON.stringify({ exam_id: examId, student_id: tr.dataset.sid, appeared: true, marks_obtained: tr.querySelector('.mk-val').value }),
+                body: JSON.stringify({
+                  exam_id: examId,
+                  student_id: Number(tr.dataset.sid),
+                  appeared: true,
+                  marks_obtained: Number(rawVal),
+                }),
               });
+              sBtn.textContent = 'Saved';
+              sBtn.className = 'btn btn-secondary btn-sm save-mk-btn';
               showFeedback('Marks saved');
+              loadActiveTab();
             } catch (err) {
               showFeedback(err.message, 'error');
             }
@@ -3061,28 +3821,57 @@ async function renderCertificatesTab() {
         <div class="card-header"><h3>Create Certificate Template (With Exact Coordinates)</h3></div>
         <form id="createTplForm" class="form-grid">
           <div class="form-group"><label>Template Name</label><input name="name" class="form-control" placeholder="e.g. Course Completion" required /></div>
-          <div class="form-group"><label>Background Image (PNG/JPG)</label><input name="background_image" type="file" accept="image/png,image/jpeg" class="form-control" /></div>
-          <div class="form-group"><label>Signature Image (PNG/JPG)</label><input name="signature" type="file" accept="image/png,image/jpeg" class="form-control" /></div>
+          <div class="form-group"><label>Background Image (Optional, uses default if blank)</label><input name="background_image" type="file" accept="image/png,image/jpeg" class="form-control" /></div>
+          <div class="form-group" data-cert-section="signature"><label>Signature Image (PNG/JPG)</label><input name="signature" type="file" accept="image/png,image/jpeg" class="form-control" /></div>
           <div class="form-group"><label>Min Attendance %</label><input name="min_attendance_pct" type="number" class="form-control" value="75" min="0" max="100" /></div>
           <div class="form-group"><label>Min Marks %</label><input name="min_marks_pct" type="number" class="form-control" value="40" min="0" max="100" /></div>
-          <div class="form-group" style="grid-column:1 / -1;"><label>Body Text (Placeholders: {{student_name}}, {{course_title}}, {{issue_date}}, {{cert_id}})</label><input name="body_text" class="form-control" value="This is to certify that {{student_name}} has successfully completed {{course_title}}." /></div>
-          <div class="form-group"><label>Title (X, Y)</label><div style="display:flex;gap:6px;"><input id="posTitleX" type="number" class="form-control" value="${defPos.title.x}" /><input id="posTitleY" type="number" class="form-control" value="${defPos.title.y}" /></div></div>
-          <div class="form-group"><label>Student Name (X, Y)</label><div style="display:flex;gap:6px;"><input id="posNameX" type="number" class="form-control" value="${defPos.studentName.x}" /><input id="posNameY" type="number" class="form-control" value="${defPos.studentName.y}" /></div></div>
-          <div class="form-group"><label>Date (X, Y)</label><div style="display:flex;gap:6px;"><input id="posDateX" type="number" class="form-control" value="${defPos.issueDate.x}" /><input id="posDateY" type="number" class="form-control" value="${defPos.issueDate.y}" /></div></div>
-          <div class="form-group"><label>Signature (X, Y)</label><div style="display:flex;gap:6px;"><input id="posSigX" type="number" class="form-control" value="${defPos.signature.x}" /><input id="posSigY" type="number" class="form-control" value="${defPos.signature.y}" /></div></div>
+          <div class="form-group" style="grid-column:1 / -1;">
+            <label>Fields to Show on Certificate (tick what you want to include)</label>
+            <div class="day-pills">
+              <label class="day-pill"><input type="checkbox" class="cert-field-toggle" data-field="title" checked /><span>Title</span></label>
+              <label class="day-pill"><input type="checkbox" class="cert-field-toggle" data-field="studentName" checked /><span>Student Name</span></label>
+              <label class="day-pill"><input type="checkbox" class="cert-field-toggle" data-field="body" checked /><span>Body Text</span></label>
+              <label class="day-pill"><input type="checkbox" class="cert-field-toggle" data-field="issueDate" checked /><span>Date</span></label>
+              <label class="day-pill"><input type="checkbox" class="cert-field-toggle" data-field="certId" checked /><span>Certificate ID</span></label>
+              <label class="day-pill"><input type="checkbox" class="cert-field-toggle" data-field="signature" checked /><span>Signature</span></label>
+              <label class="day-pill"><input type="checkbox" class="cert-field-toggle" data-field="qr" checked /><span>QR Code</span></label>
+              <div id="simpleTextPill" class="day-pill" style="gap:6px;">
+                <span>Simple Text</span>
+                <button type="button" id="simpleTextDec" class="btn btn-secondary btn-sm" style="padding:2px 8px;">-</button>
+                <strong id="simpleTextCount">0</strong>
+                <button type="button" id="simpleTextInc" class="btn btn-secondary btn-sm" style="padding:2px 8px;">+</button>
+              </div>
+            </div>
+          </div>
+          <div class="form-group" data-cert-section="body" style="grid-column:1 / -1;"><label>Body Text (Placeholders: {{student_name}}, {{course_title}}, {{issue_date}}, {{cert_id}})</label><input name="body_text" class="form-control" value="This is to certify that {{student_name}} has successfully completed {{course_title}}." /></div>
+          <div class="form-group" data-cert-section="title"><label>Title (X, Y, Size pt)</label><div style="display:flex;gap:6px;"><input id="posTitleX" type="number" class="form-control" value="${defPos.title.x}" title="X" /><input id="posTitleY" type="number" class="form-control" value="${defPos.title.y}" title="Y" /><input id="posTitleSize" type="number" class="form-control" min="8" max="72" value="${defPos.title.fontSize}" title="Font Size (pt)" /></div></div>
+          <div class="form-group" data-cert-section="studentName"><label>Student Name (X, Y, Size pt)</label><div style="display:flex;gap:6px;"><input id="posNameX" type="number" class="form-control" value="${defPos.studentName.x}" title="X" /><input id="posNameY" type="number" class="form-control" value="${defPos.studentName.y}" title="Y" /><input id="posNameSize" type="number" class="form-control" min="8" max="72" value="${defPos.studentName.fontSize}" title="Font Size (pt)" /></div></div>
+          <div class="form-group" data-cert-section="body"><label>Body Text (X, Y, Size pt)</label><div style="display:flex;gap:6px;"><input id="posBodyX" type="number" class="form-control" value="${defPos.body.x}" title="X" /><input id="posBodyY" type="number" class="form-control" value="${defPos.body.y}" title="Y" /><input id="posBodySize" type="number" class="form-control" min="8" max="48" value="${defPos.body.fontSize}" title="Font Size (pt)" /></div></div>
+          <div class="form-group" data-cert-section="issueDate"><label>Date (X, Y, Size pt)</label><div style="display:flex;gap:6px;"><input id="posDateX" type="number" class="form-control" value="${defPos.issueDate.x}" title="X" /><input id="posDateY" type="number" class="form-control" value="${defPos.issueDate.y}" title="Y" /><input id="posDateSize" type="number" class="form-control" min="8" max="48" value="${defPos.issueDate.fontSize}" title="Font Size (pt)" /></div></div>
+          <div class="form-group" data-cert-section="certId"><label>Certificate ID (X, Y, Size pt)</label><div style="display:flex;gap:6px;"><input id="posCertIdX" type="number" class="form-control" value="${defPos.certId?.x ?? 421}" title="X" /><input id="posCertIdY" type="number" class="form-control" value="${defPos.certId?.y ?? 482}" title="Y" /><input id="posCertIdSize" type="number" class="form-control" min="8" max="36" value="${defPos.certId?.fontSize ?? 11}" title="Font Size (pt)" /></div></div>
+          <div class="form-group" data-cert-section="signature"><label>Signature (X, Y)</label><div style="display:flex;gap:6px;"><input id="posSigX" type="number" class="form-control" value="${defPos.signature.x}" title="X" /><input id="posSigY" type="number" class="form-control" value="${defPos.signature.y}" title="Y" /></div></div>
+          <div class="form-group" data-cert-section="signature"><label>Signature Size (W, H px)</label><div style="display:flex;gap:6px;"><input id="posSigW" type="number" class="form-control" min="30" max="400" value="${defPos.signature.width}" title="Width" /><input id="posSigH" type="number" class="form-control" min="20" max="250" value="${defPos.signature.height}" title="Height" /></div></div>
+          <div class="form-group" data-cert-section="qr"><label>QR Code (X, Y, Size px)</label><div style="display:flex;gap:6px;"><input id="posQrX" type="number" class="form-control" value="${defPos.qr.x}" title="X" /><input id="posQrY" type="number" class="form-control" value="${defPos.qr.y}" title="Y" /><input id="posQrSize" type="number" class="form-control" min="40" max="200" value="${defPos.qr.size}" title="QR Size" /></div></div>
+          <div id="simpleTextInputsWrap" style="grid-column:1 / -1;display:flex;flex-direction:column;gap:10px;"></div>
           <div class="form-group" style="grid-column:1 / -1;">
             <label>Visual Placement Preview (842 &times; 595) &mdash; Select a field, then click on the canvas to place it</label>
-            <div class="sub-tabs" style="margin-bottom:8px;">
+            <div id="certFieldTabs" class="sub-tabs" style="margin-bottom:8px;">
               <button type="button" class="sub-tab-btn active" data-cert-field="title">Title</button>
               <button type="button" class="sub-tab-btn" data-cert-field="studentName">Student Name</button>
+              <button type="button" class="sub-tab-btn" data-cert-field="body">Body Text</button>
               <button type="button" class="sub-tab-btn" data-cert-field="issueDate">Date</button>
+              <button type="button" class="sub-tab-btn" data-cert-field="certId">Cert ID</button>
               <button type="button" class="sub-tab-btn" data-cert-field="signature">Signature</button>
+              <button type="button" class="sub-tab-btn" data-cert-field="qr">QR Code</button>
             </div>
-            <div id="certPreviewBox" class="cert-preview-box">
+            <div id="certPreviewBox" class="cert-preview-box" style="background-image:url('/images/default-certificate-bg.jpg');background-size:100% 100%;background-position:center;">
               <div id="certMarker_title" class="cert-marker">Title</div>
               <div id="certMarker_studentName" class="cert-marker">Student Name</div>
-              <div id="certMarker_issueDate" class="cert-marker">Date</div>
+              <div id="certMarker_body" class="cert-marker">This is to certify that...</div>
+              <div id="certMarker_issueDate" class="cert-marker">2026-12-09</div>
+              <div id="certMarker_certId" class="cert-marker">CERT-2026-XXXXXX</div>
               <div id="certMarker_signature" class="cert-marker">Signature</div>
+              <div id="certMarker_qr" class="cert-marker">QR Code</div>
             </div>
           </div>
           <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Save Template</button></div>
@@ -3099,11 +3888,11 @@ async function renderCertificatesTab() {
           ${canApprove ? `<button type="button" id="openBulkCertBtn" class="btn btn-secondary btn-sm">Bulk Generate (100+)</button>` : ''}
         </div>
         <form id="issueCertForm" class="form-grid">
-          <div class="form-group"><label>Template</label><select name="template_id" class="form-control" required>${tplOpts}</select></div>
-          <div class="form-group"><label>Student (optional if custom name)</label><select name="student_id" class="form-control"><option value="">Custom Name</option>${stuOpts}</select></div>
-          <div class="form-group"><label>Recipient Name (if custom)</label><input name="student_name" class="form-control" placeholder="e.g. Aashutosh Kumar" /></div>
-          <div class="form-group"><label>Certification Title / Course</label><input name="course_title" class="form-control" placeholder="e.g. Node.js Bootcamp" required /></div>
-          <div class="form-group"><label>Issue Date</label><input name="issue_date" type="date" class="form-control" value="${today}" required /></div>
+          <div class="form-group"><label>Template</label><select id="issueTplSelect" name="template_id" class="form-control" required>${tplOpts}</select></div>
+          <div class="form-group" data-issue-field="studentName"><label>Student (optional if custom name)</label><select name="student_id" class="form-control"><option value="">Custom Name</option>${stuOpts}</select></div>
+          <div class="form-group" data-issue-field="studentName"><label>Recipient Name (if custom)</label><input name="student_name" class="form-control" placeholder="e.g. Aashutosh Kumar" /></div>
+          <div class="form-group" data-issue-field="title"><label>Title</label><input name="course_title" class="form-control" placeholder="e.g. Node.js Bootcamp" required /></div>
+          <div class="form-group" data-issue-field="issueDate"><label>Issue Date</label><input name="issue_date" type="date" class="form-control" value="${today}" required /></div>
           ${canApprove ? `<div class="form-group"><label class="toggle-row" for="overrideEligToggle" style="margin-top:20px;"><span>Override eligibility</span><span class="toggle-switch"><input id="overrideEligToggle" name="override_eligibility" type="checkbox" /><span class="toggle-slider"></span></span></label></div>` : ''}
           <div class="form-group"><button type="submit" class="btn btn-primary btn-full">${canApprove ? 'Issue & Approve' : 'Submit Request'}</button></div>
         </form>
@@ -3151,24 +3940,209 @@ async function renderCertificatesTab() {
   if (canTemplate) {
     let activeCertField = 'title';
     const fieldMap = {
-      title: { x: 'posTitleX', y: 'posTitleY', marker: 'certMarker_title' },
-      studentName: { x: 'posNameX', y: 'posNameY', marker: 'certMarker_studentName' },
-      issueDate: { x: 'posDateX', y: 'posDateY', marker: 'certMarker_issueDate' },
-      signature: { x: 'posSigX', y: 'posSigY', marker: 'certMarker_signature' },
+      title: { x: 'posTitleX', y: 'posTitleY', size: 'posTitleSize', marker: 'certMarker_title', kind: 'text' },
+      studentName: { x: 'posNameX', y: 'posNameY', size: 'posNameSize', marker: 'certMarker_studentName', kind: 'text' },
+      body: { x: 'posBodyX', y: 'posBodyY', size: 'posBodySize', marker: 'certMarker_body', kind: 'text' },
+      issueDate: { x: 'posDateX', y: 'posDateY', size: 'posDateSize', marker: 'certMarker_issueDate', kind: 'text' },
+      certId: { x: 'posCertIdX', y: 'posCertIdY', size: 'posCertIdSize', marker: 'certMarker_certId', kind: 'text' },
+      signature: { x: 'posSigX', y: 'posSigY', w: 'posSigW', h: 'posSigH', marker: 'certMarker_signature', kind: 'box' },
+      qr: { x: 'posQrX', y: 'posQrY', size: 'posQrSize', marker: 'certMarker_qr', kind: 'square' },
     };
 
+    const isFieldEnabled = (key) => {
+      const cb = document.querySelector(`.cert-field-toggle[data-field="${key}"]`);
+      return cb ? cb.checked : true;
+    };
+
+    const syncEnabledFields = () => {
+      Object.keys(fieldMap).forEach((key) => {
+        const on = isFieldEnabled(key);
+        document.querySelectorAll(`[data-cert-section="${key}"]`).forEach((el) => {
+          el.style.display = on ? '' : 'none';
+        });
+        const tabBtn = document.querySelector(`[data-cert-field="${key}"]`);
+        if (tabBtn) tabBtn.style.display = on ? '' : 'none';
+        const marker = document.getElementById(fieldMap[key].marker);
+        if (marker) marker.style.display = on ? '' : 'none';
+      });
+      if (!isFieldEnabled(activeCertField)) {
+        const firstOn = Object.keys(fieldMap).find((k) => isFieldEnabled(k));
+        if (firstOn) activeCertField = firstOn;
+      }
+      document.querySelectorAll('[data-cert-field]').forEach((b) => b.classList.toggle('active', b.dataset.certField === activeCertField));
+    };
+
+    document.querySelectorAll('.cert-field-toggle').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        syncEnabledFields();
+        syncCertMarkers();
+      });
+    });
+    syncEnabledFields();
+
     const syncCertMarkers = () => {
+      const box = document.getElementById('certPreviewBox');
+      const scale = (box?.clientWidth || 720) / 842;
+
       Object.entries(fieldMap).forEach(([key, cfg]) => {
         const marker = document.getElementById(cfg.marker);
+        if (!marker) return;
         const xv = Number(document.getElementById(cfg.x)?.value || 0);
         const yv = Number(document.getElementById(cfg.y)?.value || 0);
-        if (marker) {
-          marker.style.left = `${Math.min(98, Math.max(2, (xv / 842) * 100))}%`;
-          marker.style.top = `${Math.min(96, Math.max(4, (yv / 595) * 100))}%`;
-          marker.classList.toggle('active', key === activeCertField);
+        marker.style.left = `${Math.min(98, Math.max(0, (xv / 842) * 100))}%`;
+        marker.style.top = `${Math.min(96, Math.max(0, (yv / 595) * 100))}%`;
+
+        if (cfg.kind === 'text') {
+          const fs = Number(document.getElementById(cfg.size)?.value || 14);
+          marker.style.fontSize = `${Math.max(8, Math.round(fs * scale * 10) / 10)}px`;
+          marker.style.padding = `${Math.max(2, Math.round(3 * scale))}px ${Math.max(6, Math.round(8 * scale))}px`;
+          marker.style.transform = 'translate(-50%, -50%)';
+        } else if (cfg.kind === 'box') {
+          const w = Number(document.getElementById(cfg.w)?.value || 140);
+          const h = Number(document.getElementById(cfg.h)?.value || 55);
+          marker.style.width = `${Math.min(60, Math.max(4, (w / 842) * 100))}%`;
+          marker.style.height = `${Math.min(50, Math.max(4, (h / 595) * 100))}%`;
+          marker.style.display = isFieldEnabled(key) ? 'inline-flex' : 'none';
+          marker.style.alignItems = 'center';
+          marker.style.justifyContent = 'center';
+          marker.style.transform = 'translate(0, 0)';
+          marker.style.padding = '0';
+          marker.style.boxSizing = 'border-box';
+        } else if (cfg.kind === 'square') {
+          const sz = Number(document.getElementById(cfg.size)?.value || 88);
+          marker.style.width = `${Math.min(40, Math.max(4, (sz / 842) * 100))}%`;
+          marker.style.height = `${Math.min(50, Math.max(4, (sz / 595) * 100))}%`;
+          marker.style.display = isFieldEnabled(key) ? 'inline-flex' : 'none';
+          marker.style.alignItems = 'center';
+          marker.style.justifyContent = 'center';
+          marker.style.transform = 'translate(0, 0)';
+          marker.style.padding = '0';
+          marker.style.boxSizing = 'border-box';
+          marker.style.fontSize = `${Math.max(9, Math.round(11 * scale))}px`;
         }
+        marker.classList.toggle('active', key === activeCertField);
+      });
+
+      customTexts.forEach((ct, idx) => {
+        const marker = document.getElementById(`certMarker_custom_${idx}`);
+        if (!marker) return;
+        marker.textContent = ct.text || `Text ${idx + 1}`;
+        marker.style.left = `${Math.min(98, Math.max(0, (ct.x / 842) * 100))}%`;
+        marker.style.top = `${Math.min(96, Math.max(0, (ct.y / 595) * 100))}%`;
+        marker.style.fontSize = `${Math.max(8, Math.round(ct.fontSize * scale * 10) / 10)}px`;
+        marker.style.padding = `${Math.max(2, Math.round(3 * scale))}px ${Math.max(6, Math.round(8 * scale))}px`;
+        marker.style.transform = 'translate(-50%, -50%)';
+        marker.classList.toggle('active', activeCertField === `custom_${idx}`);
       });
     };
+
+    const customTexts = [];
+    const renderCustomTexts = () => {
+      const countEl = document.getElementById('simpleTextCount');
+      const pillEl = document.getElementById('simpleTextPill');
+      const wrap = document.getElementById('simpleTextInputsWrap');
+      const tabsWrap = document.getElementById('certFieldTabs');
+      const box = document.getElementById('certPreviewBox');
+      if (countEl) countEl.textContent = String(customTexts.length);
+      if (pillEl) pillEl.classList.toggle('active', customTexts.length > 0);
+
+      if (wrap) {
+        wrap.innerHTML = customTexts
+          .map(
+            (ct, idx) => `
+          <div class="form-grid" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px;">
+            <div class="form-group"><label>Text ${idx + 1}</label><input type="text" class="form-control ct-text" data-idx="${idx}" value="${escapeHtml(ct.text)}" placeholder="Enter custom text" /></div>
+            <div class="form-group"><label>Text ${idx + 1} (X, Y, Size pt)</label>
+              <div style="display:flex;gap:6px;">
+                <input type="number" class="form-control ct-x" data-idx="${idx}" value="${ct.x}" title="X" />
+                <input type="number" class="form-control ct-y" data-idx="${idx}" value="${ct.y}" title="Y" />
+                <input type="number" class="form-control ct-size" data-idx="${idx}" min="8" max="72" value="${ct.fontSize}" title="Font Size (pt)" />
+              </div>
+            </div>
+          </div>`
+          )
+          .join('');
+      }
+
+      document.querySelectorAll('.ct-tab-btn').forEach((el) => el.remove());
+      document.querySelectorAll('.ct-marker').forEach((el) => el.remove());
+
+      customTexts.forEach((ct, idx) => {
+        if (tabsWrap) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `sub-tab-btn ct-tab-btn ${activeCertField === `custom_${idx}` ? 'active' : ''}`;
+          btn.dataset.certField = `custom_${idx}`;
+          btn.textContent = `Text ${idx + 1}`;
+          btn.addEventListener('click', () => {
+            activeCertField = `custom_${idx}`;
+            document.querySelectorAll('[data-cert-field]').forEach((b) => b.classList.toggle('active', b === btn));
+            syncCertMarkers();
+          });
+          tabsWrap.appendChild(btn);
+        }
+        if (box) {
+          const mk = document.createElement('div');
+          mk.id = `certMarker_custom_${idx}`;
+          mk.className = 'cert-marker ct-marker';
+          mk.textContent = ct.text || `Text ${idx + 1}`;
+          box.appendChild(mk);
+        }
+      });
+
+      wrap?.querySelectorAll('.ct-text').forEach((inp) => {
+        inp.addEventListener('input', (e) => {
+          customTexts[Number(e.target.dataset.idx)].text = e.target.value;
+          syncCertMarkers();
+        });
+      });
+      wrap?.querySelectorAll('.ct-x').forEach((inp) => {
+        inp.addEventListener('input', (e) => {
+          customTexts[Number(e.target.dataset.idx)].x = Number(e.target.value || 0);
+          syncCertMarkers();
+        });
+      });
+      wrap?.querySelectorAll('.ct-y').forEach((inp) => {
+        inp.addEventListener('input', (e) => {
+          customTexts[Number(e.target.dataset.idx)].y = Number(e.target.value || 0);
+          syncCertMarkers();
+        });
+      });
+      wrap?.querySelectorAll('.ct-size').forEach((inp) => {
+        inp.addEventListener('input', (e) => {
+          customTexts[Number(e.target.dataset.idx)].fontSize = Number(e.target.value || 14);
+          syncCertMarkers();
+        });
+      });
+
+      syncCertMarkers();
+    };
+
+    document.getElementById('simpleTextInc')?.addEventListener('click', () => {
+      const idx = customTexts.length;
+      const defaultYs = [75, 175, 360, 410, 455];
+      customTexts.push({
+        text: `Text ${idx + 1}`,
+        x: 421,
+        y: defaultYs[idx % defaultYs.length],
+        fontSize: 15,
+        color: '#0f172a',
+      });
+      activeCertField = `custom_${idx}`;
+      renderCustomTexts();
+      document.querySelectorAll('[data-cert-field]').forEach((b) => b.classList.toggle('active', b.dataset.certField === activeCertField));
+    });
+
+    document.getElementById('simpleTextDec')?.addEventListener('click', () => {
+      if (customTexts.length === 0) return;
+      customTexts.pop();
+      if (activeCertField.startsWith('custom_')) {
+        const idx = Number(activeCertField.split('_')[1]);
+        if (idx >= customTexts.length) activeCertField = 'title';
+      }
+      renderCustomTexts();
+      document.querySelectorAll('[data-cert-field]').forEach((b) => b.classList.toggle('active', b.dataset.certField === activeCertField));
+    });
 
     syncCertMarkers();
 
@@ -3181,8 +4155,9 @@ async function renderCertificatesTab() {
     });
 
     Object.values(fieldMap).forEach((cfg) => {
-      document.getElementById(cfg.x)?.addEventListener('input', syncCertMarkers);
-      document.getElementById(cfg.y)?.addEventListener('input', syncCertMarkers);
+      ['x', 'y', 'size', 'w', 'h'].forEach((prop) => {
+        if (cfg[prop]) document.getElementById(cfg[prop])?.addEventListener('input', syncCertMarkers);
+      });
     });
 
     document.getElementById('certPreviewBox')?.addEventListener('click', (e) => {
@@ -3190,10 +4165,25 @@ async function renderCertificatesTab() {
       const rect = box.getBoundingClientRect();
       const x = Math.round(((e.clientX - rect.left) / rect.width) * 842);
       const y = Math.round(((e.clientY - rect.top) / rect.height) * 595);
+      const cx = Math.max(0, Math.min(842, x));
+      const cy = Math.max(0, Math.min(595, y));
+      if (activeCertField.startsWith('custom_')) {
+        const idx = Number(activeCertField.split('_')[1]);
+        if (customTexts[idx]) {
+          customTexts[idx].x = cx;
+          customTexts[idx].y = cy;
+          const xInp = document.querySelector(`.ct-x[data-idx="${idx}"]`);
+          const yInp = document.querySelector(`.ct-y[data-idx="${idx}"]`);
+          if (xInp) xInp.value = cx;
+          if (yInp) yInp.value = cy;
+          syncCertMarkers();
+        }
+        return;
+      }
       const cfg = fieldMap[activeCertField];
       if (cfg) {
-        document.getElementById(cfg.x).value = Math.max(0, Math.min(842, x));
-        document.getElementById(cfg.y).value = Math.max(0, Math.min(595, y));
+        document.getElementById(cfg.x).value = cx;
+        document.getElementById(cfg.y).value = cy;
         syncCertMarkers();
       }
     });
@@ -3204,10 +4194,12 @@ async function renderCertificatesTab() {
       if (file && box) {
         const url = URL.createObjectURL(file);
         box.style.backgroundImage = `url("${url}")`;
-        box.style.backgroundSize = 'cover';
+        box.style.backgroundSize = '100% 100%';
         box.style.backgroundPosition = 'center';
       } else if (box) {
-        box.style.backgroundImage = '';
+        box.style.backgroundImage = 'url("/images/default-certificate-bg.jpg")';
+        box.style.backgroundSize = '100% 100%';
+        box.style.backgroundPosition = 'center';
       }
     });
 
@@ -3216,7 +4208,7 @@ async function renderCertificatesTab() {
       const marker = document.getElementById('certMarker_signature');
       if (file && marker) {
         const url = URL.createObjectURL(file);
-        marker.innerHTML = `<img src="${url}" alt="Signature" style="max-height:36px;max-width:110px;display:block;object-fit:contain;" />`;
+        marker.innerHTML = `<img src="${url}" alt="Signature" style="width:100%;height:100%;display:block;object-fit:contain;" />`;
       } else if (marker) {
         marker.textContent = 'Signature';
       }
@@ -3228,10 +4220,57 @@ async function renderCertificatesTab() {
         const fd = new FormData(e.target);
         const positions = {
           ...defPos,
-          title: { ...defPos.title, x: Number(document.getElementById('posTitleX').value), y: Number(document.getElementById('posTitleY').value) },
-          studentName: { ...defPos.studentName, x: Number(document.getElementById('posNameX').value), y: Number(document.getElementById('posNameY').value) },
-          issueDate: { ...defPos.issueDate, x: Number(document.getElementById('posDateX').value), y: Number(document.getElementById('posDateY').value) },
-          signature: { ...defPos.signature, x: Number(document.getElementById('posSigX').value), y: Number(document.getElementById('posSigY').value) },
+          title: {
+            ...defPos.title,
+            enabled: isFieldEnabled('title'),
+            x: Number(document.getElementById('posTitleX').value),
+            y: Number(document.getElementById('posTitleY').value),
+            fontSize: Number(document.getElementById('posTitleSize').value || defPos.title.fontSize),
+          },
+          studentName: {
+            ...defPos.studentName,
+            enabled: isFieldEnabled('studentName'),
+            x: Number(document.getElementById('posNameX').value),
+            y: Number(document.getElementById('posNameY').value),
+            fontSize: Number(document.getElementById('posNameSize').value || defPos.studentName.fontSize),
+          },
+          body: {
+            ...defPos.body,
+            enabled: isFieldEnabled('body'),
+            x: Number(document.getElementById('posBodyX').value),
+            y: Number(document.getElementById('posBodyY').value),
+            fontSize: Number(document.getElementById('posBodySize').value || defPos.body.fontSize),
+          },
+          issueDate: {
+            ...defPos.issueDate,
+            enabled: isFieldEnabled('issueDate'),
+            x: Number(document.getElementById('posDateX').value),
+            y: Number(document.getElementById('posDateY').value),
+            fontSize: Number(document.getElementById('posDateSize').value || defPos.issueDate.fontSize),
+          },
+          certId: {
+            ...(defPos.certId || {}),
+            enabled: isFieldEnabled('certId'),
+            x: Number(document.getElementById('posCertIdX').value),
+            y: Number(document.getElementById('posCertIdY').value),
+            fontSize: Number(document.getElementById('posCertIdSize').value || 11),
+          },
+          signature: {
+            ...defPos.signature,
+            enabled: isFieldEnabled('signature'),
+            x: Number(document.getElementById('posSigX').value),
+            y: Number(document.getElementById('posSigY').value),
+            width: Number(document.getElementById('posSigW').value || defPos.signature.width),
+            height: Number(document.getElementById('posSigH').value || defPos.signature.height),
+          },
+          qr: {
+            ...defPos.qr,
+            enabled: isFieldEnabled('qr'),
+            x: Number(document.getElementById('posQrX').value),
+            y: Number(document.getElementById('posQrY').value),
+            size: Number(document.getElementById('posQrSize').value || defPos.qr.size),
+          },
+          customTexts: customTexts.map((ct) => ({ ...ct })),
         };
         fd.set('positions', JSON.stringify(positions));
         await apiRequest('/api/certificates/templates', { method: 'POST', body: fd });
@@ -3243,16 +4282,56 @@ async function renderCertificatesTab() {
     });
   }
 
+  const syncIssueFormFields = () => {
+    const tplId = Number(document.getElementById('issueTplSelect')?.value || 0);
+    const tpl = templates.find((t) => t.id === tplId);
+    let pos = defPos;
+    if (tpl && tpl.positions_json) {
+      try { pos = { ...defPos, ...JSON.parse(tpl.positions_json) }; } catch {}
+    }
+    const showTitle = pos.title?.enabled !== false;
+    const showName = pos.studentName?.enabled !== false;
+    const showDate = pos.issueDate?.enabled !== false;
+
+    document.querySelectorAll('[data-issue-field="title"]').forEach((el) => {
+      el.style.display = showTitle ? '' : 'none';
+      const inp = el.querySelector('input');
+      if (inp) {
+        if (showTitle) inp.setAttribute('required', '');
+        else inp.removeAttribute('required');
+      }
+    });
+    document.querySelectorAll('[data-issue-field="studentName"]').forEach((el) => {
+      el.style.display = showName ? '' : 'none';
+    });
+    document.querySelectorAll('[data-issue-field="issueDate"]').forEach((el) => {
+      el.style.display = showDate ? '' : 'none';
+      const inp = el.querySelector('input');
+      if (inp) {
+        if (showDate) inp.setAttribute('required', '');
+        else inp.removeAttribute('required');
+      }
+    });
+  };
+
+  document.getElementById('issueTplSelect')?.addEventListener('change', syncIssueFormFields);
+  syncIssueFormFields();
+
   document.getElementById('issueCertForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
       const fd = new FormData(e.target);
+      const tpl = templates.find((t) => t.id === Number(fd.get('template_id')));
+      let pos = defPos;
+      if (tpl && tpl.positions_json) {
+        try { pos = { ...defPos, ...JSON.parse(tpl.positions_json) }; } catch {}
+      }
       const payload = {
         template_id: fd.get('template_id'),
         student_id: fd.get('student_id') ? Number(fd.get('student_id')) : null,
-        student_name: fd.get('student_name') || undefined,
-        course_title: fd.get('course_title'),
-        issue_date: fd.get('issue_date'),
+        student_name: fd.get('student_name') || (pos.studentName?.enabled === false ? 'Recipient' : undefined),
+        course_title: fd.get('course_title') || (pos.title?.enabled === false ? (tpl?.name || 'Certificate') : ''),
+        issue_date: fd.get('issue_date') || today,
         override_eligibility: Boolean(e.target.querySelector('[name="override_eligibility"]')?.checked),
       };
       const res = await apiRequest('/api/certificates/request', { method: 'POST', body: JSON.stringify(payload) });
@@ -3512,6 +4591,408 @@ async function renderReportsTab() {
   `;
 }
 
+async function renderCalendarTab() {
+  const canManageEvents = hasPerm('calendar:manage');
+  const canToggleHoliday = hasPerm('settings:write');
+  const gLabel = L('group', 'Group');
+  setHeader('Academic Calendar', 'View holidays, exams, assignments, quizzes, fee dues, and institute events');
+
+  const [calData, groupsRes] = await Promise.all([
+    apiRequest('/api/calendar'),
+    canManageEvents ? apiRequest('/api/groups?limit=100').catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+  ]);
+
+  const gOpts = (groupsRes.items || [])
+    .map((g) => `<option value="${g.id}">${escapeHtml(g.name)} ${g.section ? `(${escapeHtml(g.section)})` : ''}</option>`)
+    .join('');
+
+  const allItems = [];
+  (calData.holidays || []).forEach((d) => {
+    allItems.push({ date: d, kind: 'holiday', title: 'Holiday', meta: 'Institute Holiday' });
+  });
+  (calData.events || []).forEach((ev) => {
+    allItems.push({
+      id: ev.id,
+      date: ev.event_date,
+      kind: 'event',
+      title: ev.title,
+      meta: `${ev.event_type.toUpperCase()}${ev.group ? ` | ${ev.group.name}` : ' | Institute Wide'}${ev.description ? ` | ${ev.description}` : ''}`,
+      canDelete: canManageEvents,
+    });
+  });
+  (calData.exams || []).forEach((ex) => {
+    allItems.push({
+      date: ex.exam_date,
+      kind: 'exam',
+      title: ex.title,
+      meta: `Exam | ${ex.subject?.name || ''} | ${ex.group?.name || ''}`,
+    });
+  });
+  (calData.assignments || []).forEach((a) => {
+    allItems.push({
+      date: a.deadline,
+      kind: 'assignment',
+      title: a.title,
+      meta: `Assignment Due | ${a.subject?.name || ''} | ${a.group?.name || ''}`,
+    });
+  });
+  (calData.quizzes || []).forEach((q) => {
+    const dt = String(q.closes_at || '').slice(0, 10);
+    if (dt) {
+      allItems.push({
+        date: dt,
+        kind: 'quiz',
+        title: q.title,
+        meta: `Quiz Closes | ${q.subject?.name || ''} | ${q.group?.name || ''}`,
+      });
+    }
+  });
+  (calData.fees || []).forEach((f) => {
+    allItems.push({
+      date: String(f.due_date || '').slice(0, 10),
+      kind: 'fee',
+      title: `${f.title} (INR ${Math.max(0, (f.net_amount || 0) - (f.paid_amount || 0))})`,
+      meta: `Fee Due${f.student?.user?.name ? ` | ${f.student.user.name}` : ''}`,
+    });
+  });
+  (calData.leaves || []).forEach((lv) => {
+    const start = new Date(`${lv.from_date}T12:00:00Z`);
+    const end = new Date(`${lv.to_date}T12:00:00Z`);
+    for (let d = new Date(start), c = 0; d <= end && c < 30; d.setUTCDate(d.getUTCDate() + 1), c++) {
+      allItems.push({
+        date: d.toISOString().slice(0, 10),
+        kind: 'event',
+        title: `Leave | ${lv.student?.user?.name || 'Student'}`,
+        meta: `Approved Leave | ${lv.reason}`,
+      });
+    }
+  });
+  (calData.ptmSlots || []).forEach((ptm) => {
+    allItems.push({
+      date: ptm.slot_date,
+      kind: 'event',
+      title: `PTM | ${ptm.title} (${ptm.start_time})`,
+      meta: `${ptm.teacher?.name || 'Teacher'} | ${ptm.status === 'booked' ? (ptm.bookedStudent?.user?.name || 'Booked') : 'Open Slot'}`,
+    });
+  });
+
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  let viewYear = now.getFullYear();
+  let viewMonth = now.getMonth();
+  let selectedIso = todayIso;
+  let activeFilter = 'all';
+
+  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const workingSet = new Set(calData.workingDays || []);
+  const toIso = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+
+  document.getElementById('viewContainer').innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+      <div id="calFilterRow" class="cal-filter-row" style="margin-bottom:0;">
+        <button type="button" class="cal-filter-chip active" data-cal-filter="all">All</button>
+        <button type="button" class="cal-filter-chip" data-cal-filter="holiday">Holidays</button>
+        <button type="button" class="cal-filter-chip" data-cal-filter="event">Events</button>
+        <button type="button" class="cal-filter-chip" data-cal-filter="exam">Exams</button>
+        <button type="button" class="cal-filter-chip" data-cal-filter="assignment">Assignments</button>
+        <button type="button" class="cal-filter-chip" data-cal-filter="quiz">Quizzes</button>
+        <button type="button" class="cal-filter-chip" data-cal-filter="fee">Fee Dues</button>
+      </div>
+      ${canManageEvents ? `<button type="button" id="openAddCalEventBtn" class="btn btn-primary btn-sm">+ Add Event</button>` : ''}
+    </div>
+    <div class="cal-page-grid">
+      <div class="card" style="margin-bottom:0;">
+        <div class="card-header">
+          <h3 id="calMonthTitle"></h3>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button type="button" id="calPrevMonth" class="btn btn-secondary btn-sm">&lt;</button>
+            <button type="button" id="calTodayBtn" class="btn btn-secondary btn-sm">Today</button>
+            <button type="button" id="calNextMonth" class="btn btn-secondary btn-sm">&gt;</button>
+          </div>
+        </div>
+        <div class="cal-board-weekdays"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+        <div id="calBoardGrid" class="cal-board-grid"></div>
+      </div>
+
+      <div>
+        <div class="card">
+          <div class="card-header">
+            <h3 id="calDayTitle">Selected Day</h3>
+            ${canToggleHoliday ? `<button type="button" id="calToggleHolidayBtn" class="btn btn-secondary btn-sm">Mark Holiday</button>` : ''}
+          </div>
+          <div id="calDayAgenda"></div>
+        </div>
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-header"><h3>Upcoming 14 Days</h3></div>
+          <div id="calUpcomingList"></div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const getFilteredItems = () => (activeFilter === 'all' ? allItems : allItems.filter((it) => it.kind === activeFilter));
+
+  const renderBoard = () => {
+    const titleEl = document.getElementById('calMonthTitle');
+    const gridEl = document.getElementById('calBoardGrid');
+    if (titleEl) titleEl.textContent = `${months[viewMonth]} ${viewYear}`;
+    if (!gridEl) return;
+
+    const items = getFilteredItems();
+    const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+    const prevDays = new Date(viewYear, viewMonth, 0).getDate();
+
+    const cells = [];
+    for (let i = firstDay - 1; i >= 0; i--) {
+      const d = prevDays - i;
+      const pm = viewMonth === 0 ? 11 : viewMonth - 1;
+      const py = viewMonth === 0 ? viewYear - 1 : viewYear;
+      cells.push({ iso: toIso(py, pm, d), day: d, outside: true });
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      cells.push({ iso: toIso(viewYear, viewMonth, d), day: d, outside: false });
+    }
+    const trail = (7 - (cells.length % 7)) % 7;
+    for (let d = 1; d <= trail; d++) {
+      const nm = viewMonth === 11 ? 0 : viewMonth + 1;
+      const ny = viewMonth === 11 ? viewYear + 1 : viewYear;
+      cells.push({ iso: toIso(ny, nm, d), day: d, outside: true });
+    }
+
+    gridEl.innerHTML = cells
+      .map((c) => {
+        const dayObj = new Date(`${c.iso}T12:00:00`);
+        const dayName = weekdays[dayObj.getDay()];
+        const isWorking = workingSet.size === 0 || workingSet.has(dayName);
+        const dayItems = items.filter((it) => it.date === c.iso);
+        const isHoliday = (calData.holidays || []).includes(c.iso);
+        const cls = ['cal-cell'];
+        if (c.outside) cls.push('outside');
+        if (!isWorking) cls.push('off-day');
+        if (isHoliday) cls.push('holiday');
+        if (c.iso === todayIso) cls.push('today');
+        if (c.iso === selectedIso) cls.push('selected');
+
+        const pills = dayItems
+          .slice(0, 2)
+          .map((it) => `<span class="cal-pill ${it.kind}">${escapeHtml(it.title)}</span>`)
+          .join('');
+        const more = dayItems.length > 2 ? `<span style="font-size:10px;color:var(--muted);font-weight:600;">+${dayItems.length - 2} more</span>` : '';
+
+        return `
+          <button type="button" class="${cls.join(' ')}" data-cell-iso="${c.iso}">
+            <span class="cal-cell-num">${c.day}</span>
+            ${pills}
+            ${more}
+          </button>`;
+      })
+      .join('');
+
+    gridEl.querySelectorAll('[data-cell-iso]').forEach((cell) => {
+      cell.addEventListener('click', () => {
+        selectedIso = cell.dataset.cellIso;
+        renderBoard();
+        renderDayAgenda();
+      });
+    });
+  };
+
+  const renderDayAgenda = () => {
+    const dayObj = new Date(`${selectedIso}T12:00:00`);
+    const dayName = weekdays[dayObj.getDay()];
+    const titleEl = document.getElementById('calDayTitle');
+    if (titleEl) titleEl.textContent = `${dayName}, ${selectedIso}`;
+
+    const isHol = (calData.holidays || []).includes(selectedIso);
+    const holBtn = document.getElementById('calToggleHolidayBtn');
+    if (holBtn) holBtn.textContent = isHol ? 'Remove Holiday' : 'Mark Holiday';
+
+    const dayItems = getFilteredItems().filter((it) => it.date === selectedIso);
+    const dayClasses = (calData.timetable || []).filter((t) => t.day_of_week === dayName && !isHol);
+
+    const agendaEl = document.getElementById('calDayAgenda');
+    if (!agendaEl) return;
+
+    const eventsHtml = dayItems.length
+      ? dayItems
+          .map(
+            (it) => `
+          <div class="cal-agenda-item">
+            <div>
+              <span class="cal-pill ${it.kind}" style="display:inline-block;margin-bottom:4px;">${escapeHtml(it.kind.toUpperCase())}</span>
+              <div style="font-size:13.5px;font-weight:700;color:var(--text);">${escapeHtml(it.title)}</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:2px;">${escapeHtml(it.meta)}</div>
+            </div>
+            ${it.kind === 'event' && it.canDelete ? `<button type="button" class="btn btn-danger btn-sm del-cal-ev-btn" data-id="${it.id}">Delete</button>` : ''}
+          </div>`
+          )
+          .join('')
+      : '<div style="font-size:13px;color:var(--muted);padding:6px 0;">No events or deadlines on this date.</div>';
+
+    const classesHtml = dayClasses.length
+      ? `<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+           <div style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:8px;">Scheduled Classes (${dayName})</div>
+           ${dayClasses
+             .map(
+               (c) => `
+             <div style="font-size:13px;padding:6px 0;display:flex;justify-content:space-between;gap:8px;">
+               <span><strong>${escapeHtml(c.subject?.name || '')}</strong> (${escapeHtml(c.group?.name || '')})</span>
+               <span style="color:var(--primary);font-weight:600;">${escapeHtml(c.period_time || '')}</span>
+             </div>`
+             )
+             .join('')}
+         </div>`
+      : '';
+
+    agendaEl.innerHTML = `${eventsHtml}${classesHtml}`;
+
+    agendaEl.querySelectorAll('.del-cal-ev-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openConfirmModal('Delete this calendar event?', async () => {
+          try {
+            await apiRequest(`/api/calendar/events/${btn.dataset.id}`, { method: 'DELETE' });
+            showFeedback('Event deleted');
+            loadActiveTab();
+          } catch (err) {
+            showFeedback(err.message, 'error');
+          }
+        });
+      });
+    });
+  };
+
+  const renderUpcoming = () => {
+    const upEl = document.getElementById('calUpcomingList');
+    if (!upEl) return;
+    const endDate = new Date(now.getTime() + 14 * 86400000);
+    const endIso = `${endDate.getFullYear()}-${String(endDate.getMonth() + 1).padStart(2, '0')}-${String(endDate.getDate()).padStart(2, '0')}`;
+    const upcoming = getFilteredItems()
+      .filter((it) => it.date >= todayIso && it.date <= endIso)
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    upEl.innerHTML = upcoming.length
+      ? upcoming
+          .slice(0, 10)
+          .map(
+            (it) => `
+          <div class="cal-agenda-item" style="cursor:pointer;" data-jump-iso="${escapeHtml(it.date)}">
+            <div>
+              <div style="font-size:13px;font-weight:700;color:var(--text);">${escapeHtml(it.title)}</div>
+              <div style="font-size:12px;color:var(--muted);">${escapeHtml(it.date)} | ${escapeHtml(it.meta)}</div>
+            </div>
+            <span class="cal-pill ${it.kind}">${escapeHtml(it.kind)}</span>
+          </div>`
+          )
+          .join('')
+      : '<div style="font-size:13px;color:var(--muted);">No upcoming events in the next 14 days.</div>';
+
+    upEl.querySelectorAll('[data-jump-iso]').forEach((el) => {
+      el.addEventListener('click', () => {
+        selectedIso = el.dataset.jumpIso;
+        const [y, m] = selectedIso.split('-').map(Number);
+        viewYear = y;
+        viewMonth = m - 1;
+        renderBoard();
+        renderDayAgenda();
+      });
+    });
+  };
+
+  renderBoard();
+  renderDayAgenda();
+  renderUpcoming();
+
+  document.getElementById('calPrevMonth')?.addEventListener('click', () => {
+    const d = new Date(viewYear, viewMonth - 1, 1);
+    viewYear = d.getFullYear();
+    viewMonth = d.getMonth();
+    renderBoard();
+  });
+
+  document.getElementById('calNextMonth')?.addEventListener('click', () => {
+    const d = new Date(viewYear, viewMonth + 1, 1);
+    viewYear = d.getFullYear();
+    viewMonth = d.getMonth();
+    renderBoard();
+  });
+
+  document.getElementById('calTodayBtn')?.addEventListener('click', () => {
+    viewYear = now.getFullYear();
+    viewMonth = now.getMonth();
+    selectedIso = todayIso;
+    renderBoard();
+    renderDayAgenda();
+  });
+
+  document.querySelectorAll('[data-cal-filter]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      activeFilter = chip.dataset.calFilter;
+      document.querySelectorAll('[data-cal-filter]').forEach((c) => c.classList.toggle('active', c === chip));
+      renderBoard();
+      renderDayAgenda();
+      renderUpcoming();
+    });
+  });
+
+  document.getElementById('calToggleHolidayBtn')?.addEventListener('click', async () => {
+    try {
+      const res = await apiRequest('/api/calendar/holidays/toggle', {
+        method: 'POST',
+        body: JSON.stringify({ date: selectedIso }),
+      });
+      state.config.holidays = res.holidays;
+      showFeedback(res.message);
+      loadActiveTab();
+    } catch (err) {
+      showFeedback(err.message, 'error');
+    }
+  });
+
+  document.getElementById('openAddCalEventBtn')?.addEventListener('click', () => {
+    const html = `
+      <form id="addCalEventForm" class="form-grid">
+        <div class="form-group"><label>Event Title</label><input name="title" class="form-control" placeholder="e.g. Parent Teacher Meeting" required /></div>
+        <div class="form-group"><label>Date</label><input name="event_date" type="date" class="form-control" value="${selectedIso}" required /></div>
+        <div class="form-group">
+          <label>Event Type</label>
+          <select name="event_type" class="form-control">
+            <option value="event">General Event</option>
+            <option value="ptm">PTM</option>
+            <option value="workshop">Workshop</option>
+            <option value="sports">Sports / Activity</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div class="form-group"><label>${escapeHtml(gLabel)} (optional)</label><select name="group_id" class="form-control"><option value="">Institute Wide</option>${gOpts}</select></div>
+        <div class="form-group" style="grid-column:1 / -1;"><label>Description (optional)</label><input name="description" class="form-control" placeholder="Details or venue" /></div>
+        <div class="form-group" style="grid-column:1 / -1;">
+          <div class="modal-actions">
+            <button type="button" id="cancelCalEv" class="btn btn-secondary">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Event</button>
+          </div>
+        </div>
+      </form>
+    `;
+    openModal('Add Calendar Event', html, { wide: true });
+    document.getElementById('cancelCalEv')?.addEventListener('click', closeModal);
+    document.getElementById('addCalEventForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const fd = Object.fromEntries(new FormData(e.target).entries());
+        if (!fd.group_id) delete fd.group_id;
+        const res = await apiRequest('/api/calendar/events', { method: 'POST', body: JSON.stringify(fd) });
+        closeModal();
+        showFeedback(res.message);
+        loadActiveTab();
+      } catch (err) {
+        showFeedback(err.message, 'error');
+      }
+    });
+  });
+}
+
 async function loadActiveTab() {
   try {
     if (state.activeTab === 'overview') await renderOverview();
@@ -3519,6 +5000,9 @@ async function loadActiveTab() {
     else if (state.activeTab === 'students') await renderStudentsTab();
     else if (state.activeTab === 'users') await renderUsersTab();
     else if (state.activeTab === 'timetable') await renderTimetableTab();
+    else if (state.activeTab === 'syllabus') await renderSyllabusTab();
+    else if (state.activeTab === 'ptm') await renderPtmTab();
+    else if (state.activeTab === 'calendar') await renderCalendarTab();
     else if (state.activeTab === 'attendance') await renderAttendanceTab();
     else if (state.activeTab === 'notices') await renderNoticesTab();
     else if (state.activeTab === 'assignments') await renderAssignmentsTab();

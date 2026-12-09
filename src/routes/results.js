@@ -41,15 +41,16 @@ router.get('/exams', requireAuth, async (req, res, next) => {
     const isTeacher = hasPermission(req.authUser.roles, 'results:manage_assigned');
     const where = {};
 
+    let studentObj = null;
     if (!isAdmin) {
       if (isTeacher) {
         const gIds = await getTeacherAssignedGroupIds(req.authUser.id);
         if (gIds.length === 0) return res.json({ items: [] });
         where.group_id = { [Op.in]: gIds };
       } else {
-        const stu = await Student.findOne({ where: { user_id: req.authUser.id } });
-        if (!stu) return res.json({ items: [] });
-        const enrs = await Enrollment.findAll({ where: { student_id: stu.id, status: 'active' } });
+        studentObj = await Student.findOne({ where: { user_id: req.authUser.id } });
+        if (!studentObj) return res.json({ items: [] });
+        const enrs = await Enrollment.findAll({ where: { student_id: studentObj.id, status: 'active' } });
         const gIds = enrs.map((e) => e.group_id);
         if (gIds.length === 0) return res.json({ items: [] });
         where.group_id = { [Op.in]: gIds };
@@ -64,6 +65,34 @@ router.get('/exams', requireAuth, async (req, res, next) => {
       ],
       order: [['exam_date', 'DESC'], ['id', 'DESC']],
     });
+
+    if (studentObj && items.length > 0) {
+      const config = await getEffectiveConfig();
+      const marks = await Mark.findAll({
+        where: { student_id: studentObj.id, exam_id: { [Op.in]: items.map((e) => e.id) } },
+      });
+      const markMap = new Map(marks.map((m) => [m.exam_id, m]));
+      const out = items.map((ex) => {
+        const plain = ex.toJSON();
+        const mk = markMap.get(ex.id);
+        if (mk) {
+          const metrics =
+            mk.appeared && mk.marks_obtained !== null
+              ? computeGradeMetrics(Number(mk.marks_obtained), Number(ex.max_marks), config.grading)
+              : null;
+          plain.my_mark = {
+            appeared: mk.appeared,
+            marks_obtained: mk.marks_obtained,
+            remarks: mk.remarks,
+            gradeDisplay: metrics ? metrics.display : 'Absent',
+          };
+        } else {
+          plain.my_mark = null;
+        }
+        return plain;
+      });
+      return res.json({ items: out });
+    }
 
     return res.json({ items });
   } catch (err) {
@@ -89,6 +118,31 @@ router.post('/exams', requireAuth, validateBody(examSchema), async (req, res, ne
 
     const item = await Exam.create({ ...data, created_by: req.authUser.id });
     return res.status(201).json({ item, message: 'Exam created' });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.get('/marks/:examId', requireAuth, async (req, res, next) => {
+  try {
+    const isAdmin = hasPermission(req.authUser.roles, 'results:manage');
+    const isTeacher = hasPermission(req.authUser.roles, 'results:manage_assigned');
+    if (!isAdmin && !isTeacher) {
+      return sendError(res, 403, 'FORBIDDEN', 'Missing permission to view exam marks');
+    }
+    const exam = await Exam.findByPk(req.params.examId);
+    if (!exam) return sendError(res, 404, 'NOT_FOUND', 'Exam not found');
+    if (!isAdmin) {
+      const gIds = await getTeacherAssignedGroupIds(req.authUser.id);
+      if (!gIds.includes(exam.group_id)) {
+        return sendError(res, 403, 'FORBIDDEN', 'Not assigned to this exam group');
+      }
+    }
+    const items = await Mark.findAll({
+      where: { exam_id: exam.id },
+      attributes: ['id', 'exam_id', 'student_id', 'appeared', 'marks_obtained', 'remarks'],
+    });
+    return res.json({ items, max_marks: exam.max_marks });
   } catch (err) {
     return next(err);
   }

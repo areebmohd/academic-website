@@ -105,12 +105,21 @@ router.get('/dashboard', requireAuth, async (req, res, next) => {
       const attended = attRecords.filter((a) => a.status === 'present' || a.status === 'late').length;
       const attendanceAverage = attRecords.length > 0 ? Math.round((attended / attRecords.length) * 100) : 0;
 
+      const fees = stuIds.length
+        ? await FeeAssignment.findAll({ where: { student_id: { [Op.in]: stuIds } }, attributes: ['net_amount', 'paid_amount'] })
+        : [];
+      const feesCollected = fees.reduce((s, f) => s + Number(f.paid_amount), 0);
+      const feesNet = fees.reduce((s, f) => s + Number(f.net_amount), 0);
+      const feesDue = Math.max(0, feesNet - feesCollected);
+
       return res.json({
         scope: 'teacher',
         metrics: {
           assignedGroups: gIds.length,
           assignedStudents: stuIds.length,
           attendanceAverage,
+          feesCollected,
+          feesDue,
         },
       });
     }
@@ -329,55 +338,123 @@ router.get('/export/pdf', requireAuth, requirePermission('reports:read'), async 
     doc.moveDown(1.2);
 
     const sectionHeading = (title) => {
-      doc.fontSize(13).font('Helvetica-Bold').fillColor('#1d4ed8').text(title);
-      doc.moveTo(42, doc.y + 2).lineTo(553, doc.y + 2).lineWidth(0.8).stroke('#cbd5e1');
-      doc.moveDown(0.5);
-      doc.fontSize(10.5).font('Helvetica').fillColor('#0f172a');
+      if (doc.y > 720) doc.addPage();
+      doc.fontSize(12.5).font('Helvetica-Bold').fillColor('#1d4ed8').text(title, 42, doc.y);
+      doc.moveTo(42, doc.y + 3).lineTo(553, doc.y + 3).lineWidth(0.8).stroke('#cbd5e1');
+      doc.y += 10;
+    };
+
+    const drawTable = (headers, rows, widths) => {
+      const startX = 42;
+      const padX = 6;
+      const padY = 5;
+      let y = doc.y;
+
+      const drawHeader = () => {
+        const hdrH = 22;
+        doc.rect(startX, y, widths.reduce((a, b) => a + b, 0), hdrH).fill('#eff6ff');
+        doc.fontSize(9).font('Helvetica-Bold').fillColor('#1e3a8a');
+        let cx = startX;
+        headers.forEach((h, idx) => {
+          doc.text(String(h), cx + padX, y + 6, { width: widths[idx] - padX * 2, align: 'left' });
+          cx += widths[idx];
+        });
+        y += hdrH;
+        doc.moveTo(startX, y).lineTo(startX + widths.reduce((a, b) => a + b, 0), y).lineWidth(0.8).stroke('#bfdbfe');
+      };
+
+      drawHeader();
+
+      rows.forEach((row, rIdx) => {
+        doc.fontSize(9).font('Helvetica');
+        let maxH = 18;
+        row.forEach((cell, cIdx) => {
+          const h = doc.heightOfString(String(cell ?? ''), { width: widths[cIdx] - padX * 2 });
+          if (h + padY * 2 > maxH) maxH = h + padY * 2;
+        });
+
+        if (y + maxH > 785) {
+          doc.addPage();
+          y = 44;
+          drawHeader();
+        }
+
+        const totalW = widths.reduce((a, b) => a + b, 0);
+        if (rIdx % 2 === 1) {
+          doc.rect(startX, y, totalW, maxH).fill('#f8fafc');
+        }
+
+        let cx = startX;
+        doc.fontSize(9).font('Helvetica').fillColor('#0f172a');
+        row.forEach((cell, cIdx) => {
+          doc.text(String(cell ?? ''), cx + padX, y + padY, { width: widths[cIdx] - padX * 2, align: 'left' });
+          cx += widths[cIdx];
+        });
+        y += maxH;
+        doc.moveTo(startX, y).lineTo(startX + totalW, y).lineWidth(0.5).stroke('#e2e8f0');
+      });
+
+      doc.x = 42;
+      doc.y = y + 14;
     };
 
     sectionHeading('1. Institute Overview');
-    doc.text(`Total Students   ${totalStudents}          Total Teachers   ${totalTeachers}`);
-    doc.text(`Total ${config.labels.groupPlural}   ${groups.length}          Total ${config.labels.subjectPlural}   ${totalSubjects}`);
-    doc.text(`Attendance Records   ${attTotal}          Attendance Average   ${attAvg}%`);
-    doc.text(`Certificates Issued   ${totalCerts}          Exams   ${totalExams}          Assignments   ${totalAssignments}`);
-    doc.text(`Quizzes   ${totalQuizzes}          Notices   ${totalNotices}          Study Documents   ${totalDocs}`);
-    doc.moveDown(1);
+    drawTable(
+      ['Metric', 'Value', 'Metric', 'Value'],
+      [
+        ['Total Students', totalStudents, 'Total Teachers', totalTeachers],
+        [`Total ${config.labels.groupPlural}`, groups.length, `Total ${config.labels.subjectPlural}`, totalSubjects],
+        ['Attendance Records', attTotal, 'Attendance Average', `${attAvg}%`],
+        ['Certificates Issued', totalCerts, 'Exams', totalExams],
+        ['Assignments', totalAssignments, 'Quizzes', totalQuizzes],
+        ['Notices', totalNotices, 'Study Documents', totalDocs],
+      ],
+      [145, 110, 145, 111]
+    );
 
     sectionHeading('2. Fees & Collection Summary');
-    doc.text(`Total Net Billed   INR ${netTotal.toLocaleString('en-IN')}`);
-    doc.text(`Total Collected    INR ${collected.toLocaleString('en-IN')}`);
-    doc.text(`Total Pending Due  INR ${due.toLocaleString('en-IN')}`);
-    doc.text(`Fee Records        Paid ${paidCount}   |   Partial ${partialCount}   |   Pending ${pendingCount}`);
-    doc.moveDown(1);
+    drawTable(
+      ['Fee Metric', 'Amount', 'Status Breakdown', 'Count'],
+      [
+        ['Total Net Billed', `INR ${netTotal.toLocaleString('en-IN')}`, 'Paid Records', paidCount],
+        ['Total Collected', `INR ${collected.toLocaleString('en-IN')}`, 'Partial Records', partialCount],
+        ['Total Pending Due', `INR ${due.toLocaleString('en-IN')}`, 'Pending Records', pendingCount],
+      ],
+      [145, 110, 145, 111]
+    );
 
     sectionHeading(`3. ${config.labels.groupPlural} Breakdown`);
     if (groups.length === 0) {
-      doc.text('No groups created yet.');
+      doc.fontSize(10).font('Helvetica').fillColor('#475569').text('No groups created yet.', 42);
+      doc.moveDown(1);
     } else {
-      for (const g of groups) {
-        const stuCount = (g.enrollments || []).length;
-        const subNames = (g.subjects || []).map((s) => s.name).join(', ') || 'None';
-        const teachers =
-          (g.teacherAssignments || []).map((t) => `${t.teacher?.name || 'Teacher'} (${t.subject?.name || ''})`).join(', ') ||
-          'None';
-        doc.font('Helvetica-Bold').text(`${g.name}${g.section ? ` (${g.section})` : ''}  |  Students ${stuCount}`);
-        doc.font('Helvetica').fillColor('#334155').text(`   ${config.labels.subjectPlural}   ${subNames}`);
-        doc.text(`   Teachers   ${teachers}`);
-        doc.fillColor('#0f172a');
-      }
+      drawTable(
+        [config.labels.group, 'Students', config.labels.subjectPlural, 'Teachers'],
+        groups.map((g) => [
+          `${g.name}${g.section ? ` (${g.section})` : ''}`,
+          (g.enrollments || []).length,
+          (g.subjects || []).map((s) => s.name).join(', ') || 'None',
+          (g.teacherAssignments || []).map((t) => `${t.teacher?.name || 'Teacher'} (${t.subject?.name || ''})`).join(', ') || 'None',
+        ]),
+        [125, 55, 155, 176]
+      );
     }
-    doc.moveDown(1);
 
     sectionHeading('4. Recent Activity Audit Log');
     if (recentLogs.length === 0) {
-      doc.text('No activity logs recorded yet.');
+      doc.fontSize(10).font('Helvetica').fillColor('#475569').text('No activity logs recorded yet.', 42);
     } else {
-      for (const l of recentLogs) {
-        const ts = String(l.createdAt || l.created_at || '').slice(0, 16).replace('T', ' ');
-        const actor = l.actor?.name || 'System';
-        const target = `${l.entity_type}${l.entity_id ? ` #${l.entity_id}` : ''}`;
-        doc.text(`${ts}  |  ${actor}  |  ${l.action.toUpperCase()}  |  ${target}`);
-      }
+      drawTable(
+        ['Timestamp', 'Actor', 'Action', 'Target'],
+        recentLogs.map((l) => {
+          const rawTs = l.createdAt || l.created_at;
+          const ts = rawTs ? new Date(rawTs).toISOString().slice(0, 16).replace('T', ' ') : '';
+          const actor = l.actor?.name || 'System';
+          const target = `${l.entity_type}${l.entity_id ? ` #${l.entity_id}` : ''}`;
+          return [ts, actor, l.action.toUpperCase(), target];
+        }),
+        [105, 115, 85, 206]
+      );
     }
 
     doc.end();

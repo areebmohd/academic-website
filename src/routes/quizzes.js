@@ -41,15 +41,16 @@ router.get('/', requireAuth, async (req, res, next) => {
     const isTeacher = hasPermission(req.authUser.roles, 'quizzes:manage');
     const where = {};
 
+    let studentObj = null;
     if (!isAdmin) {
       if (isTeacher) {
         const gIds = await getTeacherAssignedGroupIds(req.authUser.id);
         if (gIds.length === 0) return res.json({ items: [] });
         where.group_id = { [Op.in]: gIds };
       } else {
-        const stu = await Student.findOne({ where: { user_id: req.authUser.id } });
-        if (!stu) return res.json({ items: [] });
-        const enrs = await Enrollment.findAll({ where: { student_id: stu.id, status: 'active' } });
+        studentObj = await Student.findOne({ where: { user_id: req.authUser.id } });
+        if (!studentObj) return res.json({ items: [] });
+        const enrs = await Enrollment.findAll({ where: { student_id: studentObj.id, status: 'active' } });
         const gIds = enrs.map((e) => e.group_id);
         if (gIds.length === 0) return res.json({ items: [] });
         where.group_id = { [Op.in]: gIds };
@@ -72,7 +73,36 @@ router.get('/', requireAuth, async (req, res, next) => {
       order: [['id', 'DESC']],
     });
 
-    return res.json({ items });
+    let attemptMap = new Map();
+    if (studentObj && items.length > 0) {
+      const attempts = await QuizAttempt.findAll({
+        where: { student_id: studentObj.id, quiz_id: { [Op.in]: items.map((q) => q.id) } },
+        attributes: ['id', 'quiz_id', 'score', 'max_score', 'submitted_at'],
+      });
+      attemptMap = new Map(attempts.map((a) => [a.quiz_id, a]));
+    }
+
+    const now = new Date();
+    const out = items.map((q) => {
+      const plain = q.toJSON();
+      if (studentObj) {
+        const att = attemptMap.get(q.id);
+        if (att) {
+          const resultsVisible = !q.show_results_after_close || !q.closes_at || now >= new Date(q.closes_at);
+          plain.my_attempt = {
+            id: att.id,
+            submitted_at: att.submitted_at,
+            max_score: att.max_score,
+            score: resultsVisible ? att.score : null,
+          };
+        } else {
+          plain.my_attempt = null;
+        }
+      }
+      return plain;
+    });
+
+    return res.json({ items: out });
   } catch (err) {
     return next(err);
   }

@@ -47,41 +47,79 @@ function streamResultCardPdf(res, { config, student, summary, items }) {
   res.setHeader('Content-Disposition', `inline; filename="result-card-${student.roll_number}.pdf"`);
   doc.pipe(res);
 
-  doc.fontSize(20).font('Helvetica-Bold').text(config.instituteName, { align: 'center' });
-  doc.fontSize(11).font('Helvetica').text(`${config.labels.session}: ${config.academicSession}  |  Result Card`, { align: 'center' });
+  doc.fontSize(20).font('Helvetica-Bold').fillColor('#0f172a').text(config.instituteName, 45, 45, { width: 505, align: 'center' });
+  doc
+    .fontSize(10.5)
+    .font('Helvetica')
+    .fillColor('#475569')
+    .text(`${config.labels.session} ${config.academicSession}  |  Result Card`, 45, doc.y + 4, { width: 505, align: 'center' });
   doc.moveDown(1);
 
-  doc.fontSize(11).font('Helvetica-Bold').text(`Student: ${student.user?.name || ''}`);
-  doc.font('Helvetica').text(`${config.labels.rollLabel}: ${student.roll_number}`);
-  if (student.groupName) doc.text(`${config.labels.group}: ${student.groupName}`);
+  doc.fontSize(11).font('Helvetica-Bold').fillColor('#0f172a').text(`Student   ${student.user?.name || ''}`, 45);
+  doc.fontSize(10.5).font('Helvetica').fillColor('#334155').text(`${config.labels.rollLabel}   ${student.roll_number}`, 45);
+  if (student.groupName) doc.text(`${config.labels.group}   ${student.groupName}`, 45);
   doc.moveDown(1);
 
-  // Table header
-  doc.font('Helvetica-Bold').fontSize(10);
-  doc.text('Exam / Subject', 45, doc.y, { continued: true, width: 220 });
-  doc.text('Date', 265, doc.y, { continued: true, width: 80 });
-  doc.text('Marks', 345, doc.y, { continued: true, width: 90 });
-  doc.text('Result', 435, doc.y, { width: 100 });
-  doc.moveDown(0.4);
-  doc.moveTo(45, doc.y).lineTo(545, doc.y).stroke();
-  doc.moveDown(0.4);
+  const startX = 45;
+  const colW = [225, 85, 100, 95];
+  const totalW = colW.reduce((a, b) => a + b, 0);
+  const padX = 6;
+  const padY = 6;
 
-  doc.font('Helvetica').fontSize(10);
-  for (const row of items) {
-    const y = doc.y;
+  let y = doc.y;
+  const drawHeader = () => {
+    const hdrH = 24;
+    doc.rect(startX, y, totalW, hdrH).fill('#eff6ff');
+    doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#1e3a8a');
+    doc.text('Exam / Subject', startX + padX, y + 7, { width: colW[0] - padX * 2, align: 'left' });
+    doc.text('Date', startX + colW[0] + padX, y + 7, { width: colW[1] - padX * 2, align: 'left' });
+    doc.text('Marks', startX + colW[0] + colW[1] + padX, y + 7, { width: colW[2] - padX * 2, align: 'left' });
+    doc.text('Result', startX + colW[0] + colW[1] + colW[2] + padX, y + 7, { width: colW[3] - padX * 2, align: 'left' });
+    y += hdrH;
+    doc.moveTo(startX, y).lineTo(startX + totalW, y).lineWidth(0.8).stroke('#bfdbfe');
+  };
+
+  drawHeader();
+
+  items.forEach((row, idx) => {
+    const titleText = `${row.title} (${row.subjectName})`;
     const scoreText = row.appeared && row.marks_obtained !== null ? `${row.marks_obtained} / ${row.max_marks}` : 'Absent';
-    const gradeText = row.appeared && row.marks_obtained !== null ? row.gradeDisplay : '—';
-    doc.text(`${row.title} (${row.subjectName})`, 45, y, { width: 215 });
-    doc.text(row.exam_date, 265, y, { width: 75 });
-    doc.text(scoreText, 345, y, { width: 85 });
-    doc.text(gradeText, 435, y, { width: 100 });
-    doc.moveDown(0.6);
-  }
+    const gradeText = row.appeared && row.marks_obtained !== null ? row.gradeDisplay : 'N/A';
 
-  doc.moveDown(1);
-  doc.moveTo(45, doc.y).lineTo(545, doc.y).stroke();
-  doc.moveDown(0.6);
-  doc.font('Helvetica-Bold').fontSize(12).text(`Total: ${summary.totalObtained} / ${summary.totalMax}   |   Overall: ${summary.display}`);
+    doc.font('Helvetica').fontSize(9.5);
+    const titleH = doc.heightOfString(titleText, { width: colW[0] - padX * 2 });
+    const rowH = Math.max(22, titleH + padY * 2);
+
+    if (y + rowH > 760) {
+      doc.addPage();
+      y = 45;
+      drawHeader();
+    }
+
+    if (idx % 2 === 1) {
+      doc.rect(startX, y, totalW, rowH).fill('#f8fafc');
+    }
+
+    doc.font('Helvetica').fontSize(9.5).fillColor('#0f172a');
+    doc.text(titleText, startX + padX, y + padY, { width: colW[0] - padX * 2, align: 'left' });
+    doc.text(row.exam_date, startX + colW[0] + padX, y + padY, { width: colW[1] - padX * 2, align: 'left' });
+    doc.text(scoreText, startX + colW[0] + colW[1] + padX, y + padY, { width: colW[2] - padX * 2, align: 'left' });
+    doc.text(gradeText, startX + colW[0] + colW[1] + colW[2] + padX, y + padY, { width: colW[3] - padX * 2, align: 'left' });
+
+    y += rowH;
+    doc.moveTo(startX, y).lineTo(startX + totalW, y).lineWidth(0.5).stroke('#e2e8f0');
+  });
+
+  y += 14;
+  doc.rect(startX, y, totalW, 30).fill('#f8fafc');
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(11.5)
+    .fillColor('#0f172a')
+    .text(`Total   ${summary.totalObtained} / ${summary.totalMax}     |     Overall   ${summary.display}`, startX + 10, y + 9, {
+      width: totalW - 20,
+      align: 'right',
+    });
   doc.end();
 }
 

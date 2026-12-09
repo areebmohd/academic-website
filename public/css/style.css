@@ -2205,29 +2205,222 @@ tbody tr:hover {
   gap: 8px;
 }
 
+.form-group label.day-pill,
 .day-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
+  gap: 8px;
+  padding: 7px 14px;
+  margin-bottom: 0;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: #f8fafc;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .day-pill input {
+  margin: 0;
   accent-color: var(--primary);
 }
 
-.day-pill:has(input:checked) {
+.day-pill:has(input:checked),
+.day-pill.active {
   background: var(--primary-soft);
   border-color: #93c5fd;
   color: var(--primary-hover);
+}
+
+.holiday-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.holiday-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px 5px 12px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  border: 1px solid #bfdbfe;
+  color: var(--primary-hover);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.holiday-chip-del {
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(37, 99, 235, 0.14);
+  color: var(--primary-hover);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.holiday-chip-del:hover {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+/* ==================== ACADEMIC CALENDAR PAGE ==================== */
+.cal-page-grid {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.cal-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.cal-filter-chip {
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.cal-filter-chip.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.cal-board-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 8px;
+}
+
+.cal-board-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.cal-cell {
+  min-height: 82px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+  font-family: inherit;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+  overflow: hidden;
+}
+
+.cal-cell:hover {
+  border-color: #93c5fd;
+  background: #f8fafc;
+}
+
+.cal-cell.off-day {
+  background: #f8fafc;
+}
+
+.cal-cell.outside {
+  opacity: 0.45;
+}
+
+.cal-cell.holiday {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.cal-cell.selected {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+}
+
+.cal-cell-num {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+}
+
+.cal-cell.today .cal-cell-num {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.cal-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 5px;
+  border-radius: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cal-pill.holiday { background: #fee2e2; color: #b91c1c; }
+.cal-pill.event { background: #eff6ff; color: #1d4ed8; }
+.cal-pill.exam { background: #f3e8ff; color: #6d28d9; }
+.cal-pill.assignment { background: #dbeafe; color: #1e40af; }
+.cal-pill.quiz { background: #fef3c7; color: #b45309; }
+.cal-pill.fee { background: #dcfce7; color: #047857; }
+
+.cal-agenda-item {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #f8fafc;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+@media (max-width: 960px) {
+  .cal-page-grid {
+    grid-template-columns: 1fr;
+  }
+  .cal-cell {
+    min-height: 62px;
+    padding: 4px;
+  }
 }
 
 th.sortable {

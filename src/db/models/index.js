@@ -454,6 +454,73 @@ const ActivityLog = sequelize.define(
   { tableName: 'activity_logs', underscored: true, timestamps: true, updatedAt: false }
 );
 
+const AcademicEvent = sequelize.define(
+  'AcademicEvent',
+  {
+    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+    title: { type: DataTypes.STRING(200), allowNull: false },
+    description: { type: DataTypes.TEXT, allowNull: true },
+    event_date: { type: DataTypes.STRING(20), allowNull: false },
+    event_type: { type: DataTypes.STRING(32), allowNull: false, defaultValue: 'event' },
+    group_id: { type: DataTypes.INTEGER, allowNull: true },
+    created_by: { type: DataTypes.INTEGER, allowNull: true },
+  },
+  { tableName: 'academic_events', underscored: true, timestamps: true }
+);
+
+const LeaveRequest = sequelize.define(
+  'LeaveRequest',
+  {
+    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+    student_id: { type: DataTypes.INTEGER, allowNull: false },
+    group_id: { type: DataTypes.INTEGER, allowNull: true },
+    from_date: { type: DataTypes.STRING(20), allowNull: false },
+    to_date: { type: DataTypes.STRING(20), allowNull: false },
+    reason: { type: DataTypes.TEXT, allowNull: false },
+    status: { type: DataTypes.STRING(24), allowNull: false, defaultValue: 'pending' },
+    reviewed_by: { type: DataTypes.INTEGER, allowNull: true },
+    review_note: { type: DataTypes.STRING(500), allowNull: true },
+    reviewed_at: { type: DataTypes.DATE, allowNull: true },
+  },
+  { tableName: 'leave_requests', underscored: true, timestamps: true }
+);
+
+const SyllabusTopic = sequelize.define(
+  'SyllabusTopic',
+  {
+    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+    group_id: { type: DataTypes.INTEGER, allowNull: false },
+    subject_id: { type: DataTypes.INTEGER, allowNull: false },
+    title: { type: DataTypes.STRING(200), allowNull: false },
+    description: { type: DataTypes.TEXT, allowNull: true },
+    unit_order: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1 },
+    status: { type: DataTypes.STRING(24), allowNull: false, defaultValue: 'pending' },
+    completed_date: { type: DataTypes.STRING(20), allowNull: true },
+    updated_by: { type: DataTypes.INTEGER, allowNull: true },
+  },
+  { tableName: 'syllabus_topics', underscored: true, timestamps: true }
+);
+
+const PtmSlot = sequelize.define(
+  'PtmSlot',
+  {
+    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+    teacher_id: { type: DataTypes.INTEGER, allowNull: false },
+    group_id: { type: DataTypes.INTEGER, allowNull: true },
+    slot_date: { type: DataTypes.STRING(20), allowNull: false },
+    start_time: { type: DataTypes.STRING(24), allowNull: false },
+    end_time: { type: DataTypes.STRING(24), allowNull: false },
+    title: { type: DataTypes.STRING(160), allowNull: false },
+    meeting_mode: { type: DataTypes.STRING(32), allowNull: false, defaultValue: 'in_person' },
+    meeting_link: { type: DataTypes.STRING(500), allowNull: true },
+    status: { type: DataTypes.STRING(24), allowNull: false, defaultValue: 'open' },
+    booked_by_student_id: { type: DataTypes.INTEGER, allowNull: true },
+    booking_note: { type: DataTypes.STRING(500), allowNull: true },
+    booked_at: { type: DataTypes.DATE, allowNull: true },
+  },
+  { tableName: 'ptm_slots', underscored: true, timestamps: true }
+);
+
 User.belongsToMany(Role, { through: UserRole, foreignKey: 'user_id', otherKey: 'role_id', as: 'roles' });
 Role.belongsToMany(User, { through: UserRole, foreignKey: 'role_id', otherKey: 'user_id', as: 'users' });
 PasswordReset.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
@@ -532,6 +599,17 @@ StudyDocument.belongsTo(Group, { foreignKey: 'group_id', as: 'group' });
 StudyDocument.belongsTo(Subject, { foreignKey: 'subject_id', as: 'subject' });
 StudyDocument.belongsTo(User, { foreignKey: 'uploaded_by', as: 'uploader' });
 ActivityLog.belongsTo(User, { foreignKey: 'user_id', as: 'actor' });
+AcademicEvent.belongsTo(Group, { foreignKey: 'group_id', as: 'group' });
+AcademicEvent.belongsTo(User, { foreignKey: 'created_by', as: 'creator' });
+LeaveRequest.belongsTo(Student, { foreignKey: 'student_id', as: 'student' });
+LeaveRequest.belongsTo(Group, { foreignKey: 'group_id', as: 'group' });
+LeaveRequest.belongsTo(User, { foreignKey: 'reviewed_by', as: 'reviewer' });
+SyllabusTopic.belongsTo(Group, { foreignKey: 'group_id', as: 'group' });
+SyllabusTopic.belongsTo(Subject, { foreignKey: 'subject_id', as: 'subject' });
+SyllabusTopic.belongsTo(User, { foreignKey: 'updated_by', as: 'updater' });
+PtmSlot.belongsTo(User, { foreignKey: 'teacher_id', as: 'teacher' });
+PtmSlot.belongsTo(Group, { foreignKey: 'group_id', as: 'group' });
+PtmSlot.belongsTo(Student, { foreignKey: 'booked_by_student_id', as: 'bookedStudent' });
 
 module.exports = {
   sequelize,
@@ -566,4 +644,8 @@ module.exports = {
   Certificate,
   StudyDocument,
   ActivityLog,
+  AcademicEvent,
+  LeaveRequest,
+  SyllabusTopic,
+  PtmSlot,
 };

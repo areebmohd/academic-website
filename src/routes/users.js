@@ -389,7 +389,7 @@ router.post('/:id/avatar', requireAuth, requirePermission('users:manage'), avata
       action: 'update',
       entityType: 'user',
       entityId: user.id,
-      details: { name: updated.name, roles: serializeUser(updated).roles, active: updated.is_active },
+      details: { name: user.name, avatar_path },
     });
     return res.json({ avatar_path, message: 'User profile photo updated' });
   } catch (err) {
@@ -541,6 +541,87 @@ async function moveStudent(studentId, targetGroupId, nextStatusOld, academicSess
 
   return { ok: true };
 }
+
+const bulkPromoteSchema = z.object({
+  source_group_id: z.coerce.number().int().positive(),
+  target_group_id: z.coerce.number().int().positive(),
+  student_ids: z.array(z.coerce.number().int().positive()).optional(),
+  academic_session: z.string().trim().max(30).optional(),
+  archive_source: z.boolean().optional().default(false),
+});
+
+router.post('/students/bulk-promote', requireAuth, requirePermission('users:manage'), validateBody(bulkPromoteSchema), async (req, res, next) => {
+  try {
+    const { source_group_id, target_group_id, student_ids, academic_session, archive_source } = req.validatedBody;
+    if (source_group_id === target_group_id) {
+      return sendError(res, 400, 'VALIDATION_ERROR', 'Source and target groups must be different');
+    }
+
+    const [sourceGroup, targetGroup] = await Promise.all([
+      Group.findByPk(source_group_id),
+      Group.findByPk(target_group_id),
+    ]);
+    if (!sourceGroup || !targetGroup) {
+      return sendError(res, 404, 'NOT_FOUND', 'Source or target group not found');
+    }
+
+    const enrWhere = { group_id: source_group_id, status: 'active' };
+    if (Array.isArray(student_ids) && student_ids.length > 0) {
+      enrWhere.student_id = { [Op.in]: student_ids };
+    }
+
+    const activeEnrollments = await Enrollment.findAll({ where: enrWhere });
+    if (activeEnrollments.length === 0) {
+      return sendError(res, 400, 'NO_STUDENTS', 'No active students found to promote in the selected group');
+    }
+
+    const stuIds = [...new Set(activeEnrollments.map((e) => e.student_id))];
+    const nextSession = academic_session || targetGroup.academic_session;
+
+    await sequelize.transaction(async (t) => {
+      await Enrollment.update(
+        { status: 'promoted' },
+        { where: { group_id: source_group_id, status: 'active', student_id: { [Op.in]: stuIds } }, transaction: t }
+      );
+
+      await Enrollment.bulkCreate(
+        stuIds.map((sid) => ({
+          student_id: sid,
+          group_id: targetGroup.id,
+          academic_session: nextSession,
+          status: 'active',
+        })),
+        { transaction: t }
+      );
+
+      if (archive_source) {
+        await sourceGroup.update({ is_archived: true }, { transaction: t });
+      }
+    });
+
+    await logActivity({
+      userId: req.authUser.id,
+      action: 'BULK_PROMOTE',
+      entity: 'Group',
+      entityId: targetGroup.id,
+      details: {
+        source_group_id,
+        target_group_id,
+        promoted_count: stuIds.length,
+        archive_source,
+      },
+    });
+
+    return res.json({
+      promoted_count: stuIds.length,
+      source_group_id,
+      target_group_id,
+      message: `${stuIds.length} student(s) promoted successfully`,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
 
 router.post('/students/:studentId/promote', requireAuth, requirePermission('users:manage'), validateBody(moveStudentSchema), async (req, res, next) => {
   try {
