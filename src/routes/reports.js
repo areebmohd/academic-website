@@ -32,6 +32,11 @@ const {
   Certificate,
   StudyDocument,
   ActivityLog,
+  LeaveRequest,
+  SyllabusTopic,
+  PtmSlot,
+  TeacherAttendance,
+  TeacherSalary,
 } = require('../db/models');
 const { requireAuth, requirePermission } = require('../middleware/auth');
 const { hasPermission } = require('../auth/permissions');
@@ -63,21 +68,61 @@ router.get('/dashboard', requireAuth, async (req, res, next) => {
     const isTeacher = hasPermission(req.authUser.roles, 'reports:read_assigned');
 
     if (isAdmin) {
-      const totalStudents = await Student.count();
-      const totalTeachers = await User.count({
-        include: [{ model: Role, as: 'roles', where: { name: 'teacher' }, required: true }],
-      });
-      const totalGroups = await Group.count({ where: { is_archived: false } });
-      const totalCertificates = await Certificate.count({ where: { status: 'approved' } });
+      const [
+        totalStudents,
+        totalTeachers,
+        totalGroups,
+        totalSubjects,
+        totalCertificates,
+        pendingCertificates,
+        pendingLeaves,
+        totalExams,
+        totalAssignments,
+        totalQuizzes,
+        totalNotices,
+        openSlots,
+        bookedSlots,
+        attAll,
+        tchAttAll,
+        feesAll,
+        salariesAll,
+        syllabusAll,
+      ] = await Promise.all([
+        Student.count(),
+        User.count({ include: [{ model: Role, as: 'roles', where: { name: 'teacher' }, required: true }] }),
+        Group.count({ where: { is_archived: false } }),
+        Subject.count(),
+        Certificate.count({ where: { status: 'approved' } }),
+        Certificate.count({ where: { status: 'requested' } }),
+        LeaveRequest.count({ where: { status: 'pending' } }),
+        Exam.count(),
+        Assignment.count(),
+        Quiz.count(),
+        Notice.count(),
+        PtmSlot.count({ where: { status: 'open' } }),
+        PtmSlot.count({ where: { status: 'booked' } }),
+        Attendance.findAll({ attributes: ['status'] }),
+        TeacherAttendance.findAll({ attributes: ['status'] }),
+        FeeAssignment.findAll({ attributes: ['net_amount', 'paid_amount'] }),
+        TeacherSalary.findAll({ attributes: ['net_salary', 'status'] }),
+        SyllabusTopic.findAll({ attributes: ['status'] }),
+      ]);
 
-      const attAll = await Attendance.findAll({ attributes: ['status'] });
       const attAttended = attAll.filter((a) => a.status === 'present' || a.status === 'late').length;
       const attendanceAverage = attAll.length > 0 ? Math.round((attAttended / attAll.length) * 100) : 0;
 
-      const feesAll = await FeeAssignment.findAll({ attributes: ['net_amount', 'paid_amount'] });
+      const tchAttended = tchAttAll.filter((a) => a.status === 'present' || a.status === 'late').length;
+      const teacherAttendanceAverage = tchAttAll.length > 0 ? Math.round((tchAttended / tchAttAll.length) * 100) : 0;
+
       const feesCollected = feesAll.reduce((s, f) => s + Number(f.paid_amount), 0);
       const feesNet = feesAll.reduce((s, f) => s + Number(f.net_amount), 0);
       const feesDue = Math.max(0, feesNet - feesCollected);
+
+      const salariesPaid = salariesAll.filter((s) => s.status === 'paid').reduce((sum, s) => sum + Number(s.net_salary), 0);
+      const salariesPending = salariesAll.filter((s) => s.status !== 'paid').reduce((sum, s) => sum + Number(s.net_salary), 0);
+
+      const sylDone = syllabusAll.filter((t) => t.status === 'completed').length;
+      const syllabusPercent = syllabusAll.length > 0 ? Math.round((sylDone / syllabusAll.length) * 100) : 0;
 
       return res.json({
         scope: 'admin',
@@ -85,41 +130,100 @@ router.get('/dashboard', requireAuth, async (req, res, next) => {
           totalStudents,
           totalTeachers,
           totalGroups,
+          totalSubjects,
           attendanceAverage,
+          teacherAttendanceAverage,
+          pendingLeaves,
           feesCollected,
           feesDue,
+          salariesPaid,
+          salariesPending,
           totalCertificates,
+          pendingCertificates,
+          totalExams,
+          totalAssignments,
+          totalQuizzes,
+          totalNotices,
+          openSlots,
+          bookedSlots,
+          syllabusTotal: syllabusAll.length,
+          syllabusCompleted: sylDone,
+          syllabusPercent,
         },
       });
     }
 
     if (isTeacher) {
       const gIds = await getTeacherAssignedGroupIds(req.authUser.id);
+      const assignments = await TeacherAssignment.findAll({
+        where: { teacher_id: req.authUser.id },
+        attributes: ['group_id', 'subject_id'],
+      });
       const enrollments = gIds.length
         ? await Enrollment.findAll({ where: { group_id: { [Op.in]: gIds }, status: 'active' } })
         : [];
       const stuIds = [...new Set(enrollments.map((e) => e.student_id))];
-      const attRecords = gIds.length
-        ? await Attendance.findAll({ where: { group_id: { [Op.in]: gIds } }, attributes: ['status'] })
-        : [];
+
+      const [
+        attRecords,
+        myTchAtt,
+        mySalaries,
+        pendingLeaves,
+        myOpenSlots,
+        myBookedSlots,
+        examsCount,
+        assignmentsCount,
+        quizzesCount,
+        sylTopics,
+      ] = await Promise.all([
+        gIds.length ? Attendance.findAll({ where: { group_id: { [Op.in]: gIds } }, attributes: ['status'] }) : Promise.resolve([]),
+        TeacherAttendance.findAll({ where: { teacher_id: req.authUser.id }, attributes: ['status'] }),
+        TeacherSalary.findAll({ where: { teacher_id: req.authUser.id }, order: [['month', 'DESC'], ['id', 'DESC']], limit: 1 }),
+        gIds.length ? LeaveRequest.count({ where: { group_id: { [Op.in]: gIds }, status: 'pending' } }) : Promise.resolve(0),
+        PtmSlot.count({ where: { teacher_id: req.authUser.id, status: 'open' } }),
+        PtmSlot.count({ where: { teacher_id: req.authUser.id, status: 'booked' } }),
+        gIds.length ? Exam.count({ where: { group_id: { [Op.in]: gIds } } }) : Promise.resolve(0),
+        gIds.length ? Assignment.count({ where: { group_id: { [Op.in]: gIds } } }) : Promise.resolve(0),
+        gIds.length ? Quiz.count({ where: { group_id: { [Op.in]: gIds } } }) : Promise.resolve(0),
+        assignments.length
+          ? SyllabusTopic.findAll({
+              where: { [Op.or]: assignments.map((a) => ({ group_id: a.group_id, subject_id: a.subject_id })) },
+              attributes: ['status'],
+            })
+          : Promise.resolve([]),
+      ]);
+
       const attended = attRecords.filter((a) => a.status === 'present' || a.status === 'late').length;
       const attendanceAverage = attRecords.length > 0 ? Math.round((attended / attRecords.length) * 100) : 0;
 
-      const fees = stuIds.length
-        ? await FeeAssignment.findAll({ where: { student_id: { [Op.in]: stuIds } }, attributes: ['net_amount', 'paid_amount'] })
-        : [];
-      const feesCollected = fees.reduce((s, f) => s + Number(f.paid_amount), 0);
-      const feesNet = fees.reduce((s, f) => s + Number(f.net_amount), 0);
-      const feesDue = Math.max(0, feesNet - feesCollected);
+      const myAttended = myTchAtt.filter((a) => a.status === 'present' || a.status === 'late').length;
+      const myAttendanceAverage = myTchAtt.length > 0 ? Math.round((myAttended / myTchAtt.length) * 100) : 0;
+
+      const sylDone = sylTopics.filter((t) => t.status === 'completed').length;
+      const syllabusPercent = sylTopics.length > 0 ? Math.round((sylDone / sylTopics.length) * 100) : 0;
+
+      const latestSal = mySalaries[0] || null;
 
       return res.json({
         scope: 'teacher',
         metrics: {
           assignedGroups: gIds.length,
           assignedStudents: stuIds.length,
+          assignedSubjects: [...new Set(assignments.map((a) => a.subject_id))].length,
           attendanceAverage,
-          feesCollected,
-          feesDue,
+          myAttendanceAverage,
+          pendingLeaves,
+          myOpenSlots,
+          myBookedSlots,
+          examsCount,
+          assignmentsCount,
+          quizzesCount,
+          syllabusTotal: sylTopics.length,
+          syllabusCompleted: sylDone,
+          syllabusPercent,
+          latestSalary: latestSal
+            ? { month: latestSal.month, net_salary: latestSal.net_salary, status: latestSal.status }
+            : null,
         },
       });
     }
@@ -128,17 +232,77 @@ router.get('/dashboard', requireAuth, async (req, res, next) => {
     const stu = await Student.findOne({ where: { user_id: req.authUser.id } });
     if (!stu) return res.json({ scope: 'student', metrics: {} });
 
-    const att = await Attendance.findAll({ where: { student_id: stu.id }, attributes: ['status'] });
+    const enr = await Enrollment.findOne({
+      where: { student_id: stu.id, status: 'active' },
+      include: [{ model: Group, as: 'group', attributes: ['id', 'name', 'section'] }],
+    });
+    const gid = enr ? enr.group_id : null;
+
+    const [
+      att,
+      fees,
+      pendingLeaves,
+      approvedLeaves,
+      bookedSlots,
+      certificatesCount,
+      assignmentsCount,
+      submissionsCount,
+      quizzesCount,
+      quizAttemptsCount,
+      marks,
+      sylTopics,
+    ] = await Promise.all([
+      Attendance.findAll({ where: { student_id: stu.id }, attributes: ['status'] }),
+      FeeAssignment.findAll({ where: { student_id: stu.id }, attributes: ['net_amount', 'paid_amount'] }),
+      LeaveRequest.count({ where: { student_id: stu.id, status: 'pending' } }),
+      LeaveRequest.count({ where: { student_id: stu.id, status: 'approved' } }),
+      PtmSlot.count({ where: { booked_by_student_id: stu.id, status: 'booked' } }),
+      Certificate.count({ where: { student_id: stu.id, status: 'approved' } }),
+      gid ? Assignment.count({ where: { group_id: gid } }) : Promise.resolve(0),
+      Submission.count({ where: { student_id: stu.id } }),
+      gid ? Quiz.count({ where: { group_id: gid } }) : Promise.resolve(0),
+      QuizAttempt.count({ where: { student_id: stu.id } }),
+      Mark.findAll({
+        where: { student_id: stu.id },
+        include: [{ model: Exam, as: 'exam', attributes: ['max_marks'] }],
+      }),
+      gid ? SyllabusTopic.findAll({ where: { group_id: gid }, attributes: ['status'] }) : Promise.resolve([]),
+    ]);
+
     const attended = att.filter((a) => a.status === 'present' || a.status === 'late').length;
     const attendanceAverage = att.length > 0 ? Math.round((attended / att.length) * 100) : 0;
 
-    const fees = await FeeAssignment.findAll({ where: { student_id: stu.id }, attributes: ['net_amount', 'paid_amount'] });
     const feesPaid = fees.reduce((s, f) => s + Number(f.paid_amount), 0);
     const feesDue = Math.max(0, fees.reduce((s, f) => s + Number(f.net_amount), 0) - feesPaid);
 
+    const marksObt = marks.reduce((s, m) => s + (m.appeared && m.marks_obtained !== null ? Number(m.marks_obtained) : 0), 0);
+    const marksMax = marks.reduce((s, m) => s + Number(m.exam?.max_marks || 0), 0);
+    const examPercent = marksMax > 0 ? Math.round((marksObt / marksMax) * 100) : 0;
+
+    const sylDone = sylTopics.filter((t) => t.status === 'completed').length;
+    const syllabusPercent = sylTopics.length > 0 ? Math.round((sylDone / sylTopics.length) * 100) : 0;
+
     return res.json({
       scope: 'student',
-      metrics: { attendanceAverage, feesPaid, feesDue },
+      metrics: {
+        groupName: enr?.group ? `${enr.group.name}${enr.group.section ? ` (${enr.group.section})` : ''}` : null,
+        attendanceAverage,
+        feesPaid,
+        feesDue,
+        pendingLeaves,
+        approvedLeaves,
+        bookedSlots,
+        certificatesCount,
+        assignmentsCount,
+        submissionsCount,
+        quizzesCount,
+        quizAttemptsCount,
+        examsCount: marks.length,
+        examPercent,
+        syllabusTotal: sylTopics.length,
+        syllabusCompleted: sylDone,
+        syllabusPercent,
+      },
     });
   } catch (err) {
     return next(err);

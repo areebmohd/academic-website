@@ -510,6 +510,7 @@ const PtmSlot = sequelize.define(
     slot_date: { type: DataTypes.STRING(20), allowNull: false },
     start_time: { type: DataTypes.STRING(24), allowNull: false },
     end_time: { type: DataTypes.STRING(24), allowNull: false },
+    slot_type: { type: DataTypes.STRING(24), allowNull: false, defaultValue: 'doubt' },
     title: { type: DataTypes.STRING(160), allowNull: false },
     meeting_mode: { type: DataTypes.STRING(32), allowNull: false, defaultValue: 'in_person' },
     meeting_link: { type: DataTypes.STRING(500), allowNull: true },
@@ -519,6 +520,39 @@ const PtmSlot = sequelize.define(
     booked_at: { type: DataTypes.DATE, allowNull: true },
   },
   { tableName: 'ptm_slots', underscored: true, timestamps: true }
+);
+
+const TeacherAttendance = sequelize.define(
+  'TeacherAttendance',
+  {
+    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+    teacher_id: { type: DataTypes.INTEGER, allowNull: false },
+    date: { type: DataTypes.STRING(20), allowNull: false },
+    status: { type: DataTypes.STRING(24), allowNull: false, defaultValue: 'present' },
+    remarks: { type: DataTypes.STRING(255), allowNull: true },
+    marked_by: { type: DataTypes.INTEGER, allowNull: true },
+  },
+  { tableName: 'teacher_attendance', underscored: true, timestamps: true }
+);
+
+const TeacherSalary = sequelize.define(
+  'TeacherSalary',
+  {
+    id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+    teacher_id: { type: DataTypes.INTEGER, allowNull: false },
+    month: { type: DataTypes.STRING(7), allowNull: false },
+    base_salary: { type: DataTypes.FLOAT, allowNull: false, defaultValue: 0 },
+    bonus: { type: DataTypes.FLOAT, allowNull: false, defaultValue: 0 },
+    deductions: { type: DataTypes.FLOAT, allowNull: false, defaultValue: 0 },
+    net_salary: { type: DataTypes.FLOAT, allowNull: false, defaultValue: 0 },
+    status: { type: DataTypes.STRING(24), allowNull: false, defaultValue: 'pending' },
+    paid_date: { type: DataTypes.STRING(20), allowNull: true },
+    payment_method: { type: DataTypes.STRING(32), allowNull: true },
+    reference_no: { type: DataTypes.STRING(120), allowNull: true },
+    notes: { type: DataTypes.STRING(500), allowNull: true },
+    created_by: { type: DataTypes.INTEGER, allowNull: true },
+  },
+  { tableName: 'teacher_salaries', underscored: true, timestamps: true }
 );
 
 User.belongsToMany(Role, { through: UserRole, foreignKey: 'user_id', otherKey: 'role_id', as: 'roles' });
@@ -610,6 +644,10 @@ SyllabusTopic.belongsTo(User, { foreignKey: 'updated_by', as: 'updater' });
 PtmSlot.belongsTo(User, { foreignKey: 'teacher_id', as: 'teacher' });
 PtmSlot.belongsTo(Group, { foreignKey: 'group_id', as: 'group' });
 PtmSlot.belongsTo(Student, { foreignKey: 'booked_by_student_id', as: 'bookedStudent' });
+TeacherAttendance.belongsTo(User, { foreignKey: 'teacher_id', as: 'teacher' });
+TeacherAttendance.belongsTo(User, { foreignKey: 'marked_by', as: 'marker' });
+TeacherSalary.belongsTo(User, { foreignKey: 'teacher_id', as: 'teacher' });
+TeacherSalary.belongsTo(User, { foreignKey: 'created_by', as: 'creator' });
 
 module.exports = {
   sequelize,
@@ -648,4 +686,6 @@ module.exports = {
   LeaveRequest,
   SyllabusTopic,
   PtmSlot,
+  TeacherAttendance,
+  TeacherSalary,
 };

@@ -2,7 +2,7 @@ const state = {
   user: null,
   config: null,
   activeTab: 'overview',
-  ttView: 'grid',
+  ttView: 'matrix',
   feeSubTab: 'records',
   attSubTab: 'mark',
 };
@@ -16,12 +16,15 @@ function L(key, fallback) {
 }
 
 function getInitials(name) {
-  return String(name || 'U')
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0].toUpperCase())
-    .join('');
+  const parts = String(name || 'User')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  const single = (parts[0] || 'US').replace(/[^a-zA-Z0-9]/g, '') || 'US';
+  return single.slice(0, 2).padEnd(2, single[0] || 'S').toUpperCase();
 }
 
 function showFeedback(message, type = 'success') {
@@ -80,9 +83,7 @@ async function refreshNotifications() {
     `;
     document.getElementById('popViewAllNotices')?.addEventListener('click', () => {
       popEl.classList.remove('show');
-      state.activeTab = 'notices';
-      renderSidebar();
-      loadActiveTab();
+      navigateToTab('notices');
     });
   } catch {
     // Ignore bell fetch failure
@@ -110,7 +111,7 @@ function avatarBadgeHtml(user, size = 30) {
   if (user && user.avatar_path) {
     return `<img src="${escapeHtml(user.avatar_path)}" alt="${escapeHtml(user.name || 'User')}" style="width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;flex-shrink:0;border:1px solid var(--border);" />`;
   }
-  return `<span style="width:${size}px;height:${size}px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:${Math.round(size * 0.38)}px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${escapeHtml(getInitials(user?.name || 'U'))}</span>`;
+  return `<span style="width:${size}px;height:${size}px;border-radius:50%;background:#111111;color:#fff;font-size:${Math.round(size * 0.38)}px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${escapeHtml(getInitials(user?.name || 'U'))}</span>`;
 }
 
 function applyBranding() {
@@ -124,11 +125,19 @@ function applyBranding() {
       logoEl.style.background = 'transparent';
       logoEl.style.overflow = 'hidden';
     } else {
-      logoEl.textContent = c.shortCode || 'MI';
+      logoEl.textContent = getInitials(c.shortCode || c.instituteName || 'MI');
     }
   }
-  document.getElementById('schoolBrandName').textContent = c.instituteName;
-  document.getElementById('schoolBrandSession').textContent = `${L('session', 'Session')} ${c.academicSession}`;
+  const nameWords = String(c.instituteName || 'My Institute').trim().split(/\s+/).filter(Boolean);
+  const firstWord = nameWords[0] || 'Institute';
+  const restWords = nameWords.slice(1).join(' ');
+  const brandNameEl = document.getElementById('schoolBrandName');
+  if (brandNameEl) brandNameEl.textContent = firstWord;
+  const brandSessionEl = document.getElementById('schoolBrandSession');
+  if (brandSessionEl) {
+    brandSessionEl.textContent = restWords;
+    brandSessionEl.style.display = restWords ? 'block' : 'none';
+  }
   const instBadge = document.getElementById('instituteTypeBadge');
   if (instBadge) instBadge.textContent = c.instituteType;
 }
@@ -202,8 +211,6 @@ function enhanceTableSortAndPaging(table, pageSize = 15) {
   const wrap = table.closest('.table-wrap');
   let pagerEl = null;
   let currentPage = 1;
-  let sortCol = -1;
-  let sortDir = 1;
 
   const getRows = () => Array.from(tbody.querySelectorAll('tr')).filter((r) => !r.querySelector('.empty-state'));
 
@@ -248,36 +255,6 @@ function enhanceTableSortAndPaging(table, pageSize = 15) {
       wrap.parentNode.insertBefore(pagerEl, wrap.nextSibling);
     }
   };
-
-  headers.forEach((th, colIdx) => {
-    const label = th.textContent.trim().toLowerCase();
-    if (!label || label === 'action' || label === 'actions') return;
-    th.classList.add('sortable');
-    th.addEventListener('click', () => {
-      if (sortCol === colIdx) sortDir = -sortDir;
-      else {
-        sortCol = colIdx;
-        sortDir = 1;
-      }
-      headers.forEach((h) => h.querySelector('.sort-ind')?.remove());
-      th.insertAdjacentHTML('beforeend', `<span class="sort-ind">${sortDir === 1 ? '▲' : '▼'}</span>`);
-
-      const rows = getRows();
-      rows.sort((a, b) => {
-        const av = (a.children[colIdx]?.textContent || '').trim();
-        const bv = (b.children[colIdx]?.textContent || '').trim();
-        const an = Number(av.replace(/[^0-9.-]/g, ''));
-        const bn = Number(bv.replace(/[^0-9.-]/g, ''));
-        if (av !== '' && bv !== '' && !Number.isNaN(an) && !Number.isNaN(bn) && /^\d/.test(av) && /^\d/.test(bv)) {
-          return (an - bn) * sortDir;
-        }
-        return av.localeCompare(bv, undefined, { numeric: true, sensitivity: 'base' }) * sortDir;
-      });
-      rows.forEach((r) => tbody.appendChild(r));
-      currentPage = 1;
-      renderPage();
-    });
-  });
 
   table._refreshPaging = () => {
     currentPage = 1;
@@ -331,12 +308,12 @@ const ICONS = {
   timetable: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
   syllabus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>',
   ptm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
-  calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><circle cx="8.5" cy="14.5" r="1" fill="currentColor"/><circle cx="12" cy="14.5" r="1" fill="currentColor"/><circle cx="15.5" cy="14.5" r="1" fill="currentColor"/></svg>',
+  calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
   attendance: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
   notices: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
   assignments: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/></svg>',
   quizzes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 14l2 2 4-4"/></svg>',
-  results: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>',
+  results: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>',
   fees: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>',
   certificates: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"/></svg>',
   documents: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>',
@@ -349,62 +326,84 @@ function isModuleOn(modKey) {
   return Boolean(state.config && state.config.modules && state.config.modules[modKey]);
 }
 
+function navigateToTab(tabId) {
+  const map = {
+    students: ['people', 'peopleSubTab', 'students'],
+    users: ['people', 'peopleSubTab', 'teachers'],
+    teachers: ['people', 'peopleSubTab', 'teachers'],
+    admins: ['people', 'peopleSubTab', 'admins'],
+    groups: ['academics', 'academicsSubTab', 'groups'],
+    subjects: ['academics', 'academicsSubTab', 'subjects'],
+    timetable: ['academics', 'academicsSubTab', 'timetable'],
+    syllabus: ['academics', 'academicsSubTab', 'syllabus'],
+    ptm: ['slots', 'slotsSubTab', 'ptm'],
+    doubt: ['slots', 'slotsSubTab', 'doubt'],
+    assignments: ['tasks', 'tasksSubTab', 'assignments'],
+    quizzes: ['tasks', 'tasksSubTab', 'quizzes'],
+    results: ['results', 'resultsSubTab', 'results'],
+    exams: ['results', 'resultsSubTab', 'exams'],
+    notices: ['communication', 'communicationSubTab', 'notices'],
+    documents: ['communication', 'communicationSubTab', 'documents'],
+    certificates: ['communication', 'communicationSubTab', 'certificates'],
+    cert_templates: ['communication', 'communicationSubTab', 'cert_templates'],
+    settings: ['account', 'accountSubTab', 'settings'],
+  };
+  if (map[tabId]) {
+    const [mainTab, subKey, subVal] = map[tabId];
+    state.activeTab = mainTab;
+    state[subKey] = subVal;
+  } else {
+    state.activeTab = tabId;
+  }
+  renderSidebar();
+  loadActiveTab();
+}
+
 function getSidebarTabs() {
   const tabs = [{ id: 'overview', label: 'Overview', icon: 'overview' }];
 
-  if (hasPerm('groups:read')) {
-    tabs.push({ id: 'groups', label: `${L('groupPlural', 'Groups')} & ${L('subjectPlural', 'Subjects')}`, icon: 'groups' });
+  if (hasPerm('users:read') || hasPerm('users:read_assigned') || hasPerm('users:manage')) {
+    tabs.push({ id: 'people', label: hasPerm('users:manage') ? 'People & Access' : 'Students', icon: 'users' });
   }
-  if (hasPerm('users:read') || hasPerm('users:read_assigned')) {
-    tabs.push({ id: 'students', label: 'Students', icon: 'users' });
-  }
-  if (hasPerm('users:manage')) {
-    tabs.push({ id: 'users', label: 'Users & Staff', icon: 'users' });
-  }
-  if (hasPerm('timetable:read')) {
-    tabs.push({ id: 'timetable', label: 'Timetable', icon: 'timetable' });
-  }
-  if (hasPerm('syllabus:read')) {
-    tabs.push({ id: 'syllabus', label: 'Syllabus', icon: 'syllabus' });
+  if (hasPerm('groups:read') || hasPerm('timetable:read') || hasPerm('syllabus:read')) {
+    tabs.push({ id: 'academics', label: 'Academics', icon: 'groups' });
   }
   if (hasPerm('calendar:read')) {
     tabs.push({ id: 'calendar', label: 'Academic Calendar', icon: 'calendar' });
   }
   if (hasPerm('ptm:read')) {
-    tabs.push({ id: 'ptm', label: 'PTM & Doubt Slots', icon: 'ptm' });
+    tabs.push({ id: 'slots', label: 'PTM & Doubt Slots', icon: 'ptm' });
   }
   if (isModuleOn('attendance') && (hasPerm('attendance:mark') || hasPerm('attendance:read_all') || hasPerm('attendance:read_assigned') || hasPerm('attendance:read_own'))) {
     tabs.push({ id: 'attendance', label: 'Attendance', icon: 'attendance' });
   }
-  if (isModuleOn('notices') && hasPerm('notices:read')) {
-    tabs.push({ id: 'notices', label: 'Notices', icon: 'notices' });
-  }
-  if (isModuleOn('assignments') && (hasPerm('assignments:manage') || hasPerm('assignments:submit'))) {
-    tabs.push({ id: 'assignments', label: 'Assignments', icon: 'assignments' });
-  }
-  if (isModuleOn('quizzes') && (hasPerm('quizzes:manage') || hasPerm('quizzes:attempt'))) {
-    tabs.push({ id: 'quizzes', label: 'Quizzes', icon: 'quizzes' });
+  const hasTasks =
+    (isModuleOn('assignments') && (hasPerm('assignments:manage') || hasPerm('assignments:submit'))) ||
+    (isModuleOn('quizzes') && (hasPerm('quizzes:manage') || hasPerm('quizzes:attempt')));
+  if (hasTasks) {
+    tabs.push({ id: 'tasks', label: 'Assignments & Quizzes', icon: 'assignments' });
   }
   if (isModuleOn('results') && (hasPerm('results:manage') || hasPerm('results:manage_assigned') || hasPerm('results:read_own'))) {
     tabs.push({ id: 'results', label: 'Exams & Results', icon: 'results' });
   }
+  const hasComm =
+    (isModuleOn('notices') && hasPerm('notices:read')) ||
+    (isModuleOn('documents') && hasPerm('documents:read')) ||
+    (isModuleOn('certificates') && (hasPerm('certificates:approve') || hasPerm('certificates:request') || hasPerm('certificates:read_own')));
+  if (hasComm) {
+    tabs.push({ id: 'communication', label: 'Notices & Docs', icon: 'notices' });
+  }
   if (isModuleOn('fees') && (hasPerm('fees:manage') || hasPerm('fees:read_all') || hasPerm('fees:read_own'))) {
-    tabs.push({ id: 'fees', label: 'Fees & Receipts', icon: 'fees' });
+    tabs.push({ id: 'fees', label: hasPerm('salary:manage') ? 'Fees & Payroll' : 'Fees & Receipts', icon: 'fees' });
   }
-  if (isModuleOn('certificates') && (hasPerm('certificates:approve') || hasPerm('certificates:request') || hasPerm('certificates:read_own'))) {
-    tabs.push({ id: 'certificates', label: 'Certificates', icon: 'certificates' });
-  }
-  if (isModuleOn('documents') && hasPerm('documents:read')) {
-    tabs.push({ id: 'documents', label: 'Documents', icon: 'documents' });
+  if (hasPerm('salary:read_own') && !hasPerm('salary:manage')) {
+    tabs.push({ id: 'salary', label: 'My Salary', icon: 'fees' });
   }
   if (hasPerm('reports:read')) {
     tabs.push({ id: 'reports', label: 'Reports & Audit', icon: 'reports' });
   }
 
-  tabs.push({ id: 'account', label: 'My Account', icon: 'account' });
-  if (hasPerm('settings:write')) {
-    tabs.push({ id: 'settings', label: 'Institute Settings', icon: 'settings' });
-  }
+  tabs.push({ id: 'account', label: hasPerm('settings:write') ? 'Account & Settings' : 'My Account', icon: 'account' });
   return tabs;
 }
 
@@ -443,7 +442,7 @@ function donutSvg(pct, label) {
     <div class="donut-wrap">
       <svg width="96" height="96" viewBox="0 0 96 96">
         <circle cx="48" cy="48" r="${r}" fill="none" stroke="#e2e8f0" stroke-width="10"/>
-        <circle cx="48" cy="48" r="${r}" fill="none" stroke="#2563eb" stroke-width="10" stroke-linecap="round"
+        <circle cx="48" cy="48" r="${r}" fill="none" stroke="var(--accent)" stroke-width="10" stroke-linecap="round"
           stroke-dasharray="${circ}" stroke-dashoffset="${offset}" transform="rotate(-90 48 48)"/>
         <text x="48" y="53" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">${clamped}%</text>
       </svg>
@@ -458,7 +457,7 @@ function donutSvg(pct, label) {
 async function renderOverview() {
   const c = state.config;
   setHeader(
-    `${c.instituteName} Overview`,
+    'Institute Overview',
     `${L('session', 'Session')} ${c.academicSession} | Grading ${c.grading.toUpperCase()}`
   );
 
@@ -481,47 +480,100 @@ async function renderOverview() {
     : '';
 
   let statsHtml = '';
+  let vizCardsHtml = '';
   if (dash.scope === 'admin') {
+    const feeTotal = (m.feesCollected ?? 0) + (m.feesDue ?? 0);
+    const feePct = feeTotal > 0 ? Math.round(((m.feesCollected ?? 0) / feeTotal) * 100) : 100;
     statsHtml = `
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">Total Students</span></div><div class="stat-value">${m.totalStudents ?? 0}</div><div class="stat-sub"><div>Teachers ${m.totalTeachers ?? 0}</div><div>${escapeHtml(L('groupPlural', 'Groups'))} ${m.totalGroups ?? 0}</div></div></div>
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">Attendance Average</span></div><div class="stat-value">${m.attendanceAverage ?? 0}%</div><div class="stat-sub">Alert threshold ${c.lowAttendanceThreshold}%</div></div>
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">Fees Collected</span></div><div class="stat-value">INR ${(m.feesCollected ?? 0).toLocaleString('en-IN')}</div><div class="stat-sub">Due INR ${(m.feesDue ?? 0).toLocaleString('en-IN')}</div></div>
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">Certificates Issued</span></div><div class="stat-value">${m.totalCertificates ?? 0}</div><div class="stat-sub">Approved &amp; verifiable</div></div>
+      <div class="stat-card"><div class="stat-top"><span class="stat-label">Total Students</span></div><div class="stat-value">${m.totalStudents ?? 0}</div><div class="stat-sub"><div>Teachers ${m.totalTeachers ?? 0}</div><div>${escapeHtml(L('groupPlural', 'Groups'))} ${m.totalGroups ?? 0} | ${escapeHtml(L('subjectPlural', 'Subjects'))} ${m.totalSubjects ?? 0}</div></div></div>
+      <div class="stat-card"><div class="stat-top"><span class="stat-label">Attendance Average</span></div><div class="stat-value">${m.attendanceAverage ?? 0}%</div><div class="stat-sub"><div>Teacher Avg ${m.teacherAttendanceAverage ?? 0}%</div><div>Pending Leaves ${m.pendingLeaves ?? 0}</div></div></div>
+      <div class="stat-card"><div class="stat-top"><span class="stat-label">Fees Collected</span></div><div class="stat-value">INR ${(m.feesCollected ?? 0).toLocaleString('en-IN')}</div><div class="stat-sub"><div>Due INR ${(m.feesDue ?? 0).toLocaleString('en-IN')}</div><div>Salary Paid INR ${(m.salariesPaid ?? 0).toLocaleString('en-IN')}</div></div></div>
+      <div class="stat-card"><div class="stat-top"><span class="stat-label">Academics &amp; Certs</span></div><div class="stat-value">${m.syllabusPercent ?? 0}%</div><div class="stat-sub"><div>Syllabus (${m.syllabusCompleted ?? 0}/${m.syllabusTotal ?? 0})</div><div>Certs ${m.totalCertificates ?? 0} | Exams ${m.totalExams ?? 0}</div></div></div>
+    `;
+    vizCardsHtml = `
+      <div class="card">
+        <div class="card-header"><h3>Attendance Health</h3></div>
+        ${donutSvg(m.attendanceAverage ?? 0, `Students | Teacher Avg ${m.teacherAttendanceAverage ?? 0}%`)}
+      </div>
+      <div class="card">
+        <div class="card-header"><h3>Fee Collection Progress</h3></div>
+        <div style="font-size:24px;font-weight:800;color:var(--text);margin-bottom:6px;">${feePct}% Collected</div>
+        <div style="font-size:13px;color:var(--muted);">
+          <div>Pending balance INR ${(m.feesDue ?? 0).toLocaleString('en-IN')}</div>
+          <div>Pending Payroll INR ${(m.salariesPending ?? 0).toLocaleString('en-IN')}</div>
+        </div>
+        <div class="progress-track"><div class="progress-fill" style="width:${feePct}%"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><h3>Institute Activity Summary</h3></div>
+        <div class="ov-metric-grid">
+          <div class="ov-metric-chip"><span>Assignments</span><strong>${m.totalAssignments ?? 0}</strong></div>
+          <div class="ov-metric-chip"><span>Quizzes</span><strong>${m.totalQuizzes ?? 0}</strong></div>
+          <div class="ov-metric-chip"><span>Notices</span><strong>${m.totalNotices ?? 0}</strong></div>
+          <div class="ov-metric-chip"><span>Pending Certs</span><strong>${m.pendingCertificates ?? 0}</strong></div>
+          <div class="ov-metric-chip"><span>Open Slots</span><strong>${m.openSlots ?? 0}</strong></div>
+          <div class="ov-metric-chip"><span>Booked Slots</span><strong>${m.bookedSlots ?? 0}</strong></div>
+        </div>
+      </div>
     `;
   } else if (dash.scope === 'teacher') {
+    const sal = m.latestSalary;
     statsHtml = `
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">Assigned ${escapeHtml(L('groupPlural', 'Groups'))}</span></div><div class="stat-value">${m.assignedGroups ?? 0}</div></div>
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">Assigned Students</span></div><div class="stat-value">${m.assignedStudents ?? 0}</div></div>
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">Attendance Average</span></div><div class="stat-value">${m.attendanceAverage ?? 0}%</div></div>
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">Fees Collected</span></div><div class="stat-value">INR ${(m.feesCollected ?? 0).toLocaleString('en-IN')}</div><div class="stat-sub">Due INR ${(m.feesDue ?? 0).toLocaleString('en-IN')}</div></div>
+      <div class="stat-card"><div class="stat-top"><span class="stat-label">Assigned ${escapeHtml(L('groupPlural', 'Groups'))}</span></div><div class="stat-value">${m.assignedGroups ?? 0}</div><div class="stat-sub"><div>Students ${m.assignedStudents ?? 0}</div><div>${escapeHtml(L('subjectPlural', 'Subjects'))} ${m.assignedSubjects ?? 0}</div></div></div>
+      <div class="stat-card"><div class="stat-top"><span class="stat-label">Student Attendance</span></div><div class="stat-value">${m.attendanceAverage ?? 0}%</div><div class="stat-sub"><div>My Attendance ${m.myAttendanceAverage ?? 0}%</div><div>Pending Leaves ${m.pendingLeaves ?? 0}</div></div></div>
+      <div class="stat-card"><div class="stat-top"><span class="stat-label">My Latest Salary</span></div><div class="stat-value">${sal ? `INR ${Number(sal.net_salary).toLocaleString('en-IN')}` : 'N/A'}</div><div class="stat-sub"><div>${sal ? `${escapeHtml(sal.month)} | ${escapeHtml(sal.status.toUpperCase())}` : 'No payroll yet'}</div></div></div>
+      <div class="stat-card"><div class="stat-top"><span class="stat-label">Syllabus Progress</span></div><div class="stat-value">${m.syllabusPercent ?? 0}%</div><div class="stat-sub"><div>${m.syllabusCompleted ?? 0} of ${m.syllabusTotal ?? 0} topics</div><div>Slots ${m.myOpenSlots ?? 0} open | ${m.myBookedSlots ?? 0} booked</div></div></div>
+    `;
+    vizCardsHtml = `
+      <div class="card">
+        <div class="card-header"><h3>Student Attendance Health</h3></div>
+        ${donutSvg(m.attendanceAverage ?? 0, 'Assigned Groups Attendance')}
+      </div>
+      <div class="card">
+        <div class="card-header"><h3>My Attendance &amp; Teaching</h3></div>
+        <div style="font-size:24px;font-weight:800;color:var(--text);margin-bottom:6px;">${m.myAttendanceAverage ?? 0}% Present</div>
+        <div style="font-size:13px;color:var(--muted);">Syllabus ${m.syllabusPercent ?? 0}% complete</div>
+        <div class="progress-track"><div class="progress-fill" style="width:${m.syllabusPercent ?? 0}%"></div></div>
+        <div class="ov-metric-grid" style="margin-top:14px;">
+          <div class="ov-metric-chip"><span>Exams</span><strong>${m.examsCount ?? 0}</strong></div>
+          <div class="ov-metric-chip"><span>Assignments</span><strong>${m.assignmentsCount ?? 0}</strong></div>
+          <div class="ov-metric-chip"><span>Quizzes</span><strong>${m.quizzesCount ?? 0}</strong></div>
+          <div class="ov-metric-chip"><span>Pending Leaves</span><strong>${m.pendingLeaves ?? 0}</strong></div>
+        </div>
+      </div>
     `;
   } else {
+    const feeTotal = (m.feesPaid ?? 0) + (m.feesDue ?? 0);
+    const feePct = feeTotal > 0 ? Math.round(((m.feesPaid ?? 0) / feeTotal) * 100) : 100;
     statsHtml = `
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">My Attendance</span></div><div class="stat-value">${m.attendanceAverage ?? 0}%</div></div>
+      <div class="stat-card"><div class="stat-top"><span class="stat-label">My Attendance</span></div><div class="stat-value">${m.attendanceAverage ?? 0}%</div><div class="stat-sub"><div>${m.groupName ? escapeHtml(m.groupName) : 'Unassigned'}</div><div>Leaves ${m.approvedLeaves ?? 0} approved | ${m.pendingLeaves ?? 0} pending</div></div></div>
       <div class="stat-card"><div class="stat-top"><span class="stat-label">Fees Paid</span></div><div class="stat-value">INR ${(m.feesPaid ?? 0).toLocaleString('en-IN')}</div><div class="stat-sub">Due INR ${(m.feesDue ?? 0).toLocaleString('en-IN')}</div></div>
+      <div class="stat-card"><div class="stat-top"><span class="stat-label">Syllabus &amp; Exams</span></div><div class="stat-value">${m.syllabusPercent ?? 0}%</div><div class="stat-sub"><div>Syllabus (${m.syllabusCompleted ?? 0}/${m.syllabusTotal ?? 0})</div><div>Exams ${m.examsCount ?? 0} | Avg ${m.examPercent ?? 0}%</div></div></div>
+      <div class="stat-card"><div class="stat-top"><span class="stat-label">Tasks &amp; Certificates</span></div><div class="stat-value">${m.certificatesCount ?? 0}</div><div class="stat-sub"><div>Assignments ${m.submissionsCount ?? 0}/${m.assignmentsCount ?? 0}</div><div>Quizzes ${m.quizAttemptsCount ?? 0}/${m.quizzesCount ?? 0} | Slots ${m.bookedSlots ?? 0}</div></div></div>
+    `;
+    vizCardsHtml = `
+      <div class="card">
+        <div class="card-header"><h3>My Attendance Health</h3></div>
+        ${donutSvg(m.attendanceAverage ?? 0, `Threshold ${c.lowAttendanceThreshold}%`)}
+      </div>
+      <div class="card">
+        <div class="card-header"><h3>My Fee Progress</h3></div>
+        <div style="font-size:24px;font-weight:800;color:var(--text);margin-bottom:6px;">${feePct}% Paid</div>
+        <div style="font-size:13px;color:var(--muted);">Pending balance INR ${(m.feesDue ?? 0).toLocaleString('en-IN')}</div>
+        <div class="progress-track"><div class="progress-fill" style="width:${feePct}%"></div></div>
+      </div>
     `;
   }
 
   const todayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date().getDay()];
   const todaySlots = (ttRes.items || []).filter((s) => s.day_of_week === todayName);
-  const feeTotal = (m.feesCollected ?? m.feesPaid ?? 0) + (m.feesDue ?? 0);
-  const feePct = feeTotal > 0 ? Math.round(((m.feesCollected ?? m.feesPaid ?? 0) / feeTotal) * 100) : 100;
 
   document.getElementById('viewContainer').innerHTML = `
     ${quickHtml}
     <div class="stats-grid">${statsHtml}</div>
 
     <div class="viz-grid">
-      <div class="card">
-        <div class="card-header"><h3>Attendance Health</h3></div>
-        ${donutSvg(m.attendanceAverage ?? 0, 'Overall Attendance')}
-      </div>
-      <div class="card">
-        <div class="card-header"><h3>${dash.scope === 'student' ? 'My Fee Progress' : 'Fee Collection Progress'}</h3></div>
-        <div style="font-size:24px;font-weight:800;color:var(--text);margin-bottom:6px;">${feePct}% Collected</div>
-        <div style="font-size:13px;color:var(--muted);">Pending balance INR ${(m.feesDue ?? 0).toLocaleString('en-IN')}</div>
-        <div class="progress-track"><div class="progress-fill" style="width:${feePct}%"></div></div>
-      </div>
+      ${vizCardsHtml}
     </div>
 
     <div class="card">
@@ -551,14 +603,12 @@ async function renderOverview() {
 
   document.querySelectorAll('.quick-nav-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.activeTab = btn.dataset.tab;
-      renderSidebar();
-      loadActiveTab();
+      navigateToTab(btn.dataset.tab);
     });
   });
 }
 
-async function renderGroupsTab() {
+async function renderGroupsTab(subMode = 'groups') {
   const gLabel = L('group', 'Group');
   const gPlural = L('groupPlural', 'Groups');
   const sLabel = L('subject', 'Subject');
@@ -566,7 +616,12 @@ async function renderGroupsTab() {
   const secLabel = L('section', 'Section');
   const canManage = hasPerm('groups:manage');
 
-  setHeader(`${gPlural} & ${sPlural}`, `Manage ${gPlural.toLowerCase()}, ${sPlural.toLowerCase()}, and teacher assignments`);
+  setHeader(
+    subMode === 'subjects' ? sPlural : gPlural,
+    subMode === 'subjects'
+      ? `Manage ${sPlural.toLowerCase()}`
+      : `Manage ${gPlural.toLowerCase()}, ${secLabel.toLowerCase()}s, and teacher assignments`
+  );
 
   const [groupsRes, subjectsRes, usersRes] = await Promise.all([
     apiRequest('/api/groups?limit=100'),
@@ -591,9 +646,12 @@ async function renderGroupsTab() {
           <td>${escapeHtml(g.academic_session)}</td>
           <td>${escapeHtml(subNames)}</td>
           <td>
-            <div style="display:flex;gap:6px;">
-              <button type="button" class="btn btn-secondary btn-sm grp-info-btn" data-id="${g.id}">Info</button>
-              ${canManage ? `<button type="button" class="btn btn-secondary btn-sm grp-archive-btn" data-id="${g.id}">Archive</button>` : ''}
+            <div class="row-action-wrap">
+              <button type="button" class="card-text-link primary row-action-toggle">View</button>
+              <div class="row-action-menu">
+                <button type="button" class="row-action-item grp-info-btn" data-id="${g.id}">Info</button>
+                ${canManage ? `<button type="button" class="row-action-item danger grp-archive-btn" data-id="${g.id}">Archive</button>` : ''}
+              </div>
             </div>
           </td>
         </tr>`;
@@ -606,7 +664,18 @@ async function renderGroupsTab() {
       <tr>
         <td><strong>${escapeHtml(s.name)}</strong></td>
         <td>${escapeHtml(s.code || 'N/A')}</td>
-        ${canManage ? `<td><button type="button" class="btn btn-danger btn-sm del-sub-btn" data-id="${s.id}">Delete</button></td>` : ''}
+        ${
+          canManage
+            ? `<td>
+                <div class="row-action-wrap">
+                  <button type="button" class="card-text-link primary row-action-toggle">View</button>
+                  <div class="row-action-menu">
+                    <button type="button" class="row-action-item danger del-sub-btn" data-id="${s.id}">Delete</button>
+                  </div>
+                </div>
+              </td>`
+            : ''
+        }
       </tr>`
     )
     .join('');
@@ -615,7 +684,7 @@ async function renderGroupsTab() {
   const subOpts = subjects.map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
   const tchOpts = teachers.map((t) => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
 
-  const adminForms = canManage
+  const groupFormCard = canManage
     ? `
       <div class="card">
         <div class="card-header"><h3>Create ${escapeHtml(gLabel)}</h3></div>
@@ -625,50 +694,65 @@ async function renderGroupsTab() {
           <div class="form-group"><label>${escapeHtml(L('session', 'Session'))}</label><input name="academic_session" class="form-control" value="${escapeHtml(state.config.academicSession)}" required /></div>
           <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Create ${escapeHtml(gLabel)}</button></div>
         </form>
-      </div>
+      </div>`
+    : '';
 
+  const assignTeacherCard = canManage
+    ? `
       <div class="card">
-        <div class="card-header"><h3>Create ${escapeHtml(sLabel)} &amp; Assign Teacher</h3></div>
-        <form id="createSubjectForm" class="form-grid" style="margin-bottom:18px;">
-          <div class="form-group"><label>${escapeHtml(sLabel)} Name</label><input name="name" class="form-control" placeholder="e.g. Mathematics" required /></div>
-          <div class="form-group"><label>Code</label><input name="code" class="form-control" placeholder="e.g. MATH-101" /></div>
-          <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Add ${escapeHtml(sLabel)}</button></div>
-        </form>
+        <div class="card-header"><h3>Assign Teacher</h3></div>
         <form id="assignTeacherForm" class="form-grid">
           <div class="form-group"><label>${escapeHtml(gLabel)}</label><select name="group_id" class="form-control" required>${groupOpts}</select></div>
           <div class="form-group"><label>${escapeHtml(sLabel)}</label><select name="subject_id" class="form-control" required>${subOpts}</select></div>
           <div class="form-group"><label>Teacher</label><select name="teacher_id" class="form-control" required>${tchOpts}</select></div>
-          <div class="form-group"><button type="submit" class="btn btn-secondary btn-full">Assign Teacher</button></div>
+          <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Assign Teacher</button></div>
         </form>
-      </div>
-    `
+      </div>`
     : '';
 
-  document.getElementById('viewContainer').innerHTML = `
-    ${adminForms}
-    <div class="card">
-      <div class="card-header"><h3>Active ${escapeHtml(gPlural)}</h3></div>
-      <div class="toolbar">
-        <input id="grpSearch" class="form-control search-input" placeholder="Search ${escapeHtml(gLabel.toLowerCase())}, ${escapeHtml(secLabel.toLowerCase())}, ${escapeHtml(sLabel.toLowerCase())}..." />
-      </div>
-      <div class="table-wrap">
-        <table id="grpTable">
-          <thead><tr><th>${escapeHtml(gLabel)}</th><th>${escapeHtml(secLabel)}</th><th>${escapeHtml(L('session', 'Session'))}</th><th>${escapeHtml(sPlural)}</th><th>Action</th></tr></thead>
-          <tbody>${groupRows || `<tr><td colspan="5" class="empty-state">No ${escapeHtml(gPlural.toLowerCase())} created yet.</td></tr>`}</tbody>
-        </table>
-      </div>
-    </div>
+  const subjectFormCard = canManage
+    ? `
+      <div class="card">
+        <div class="card-header"><h3>Create ${escapeHtml(sLabel)}</h3></div>
+        <form id="createSubjectForm" class="form-grid">
+          <div class="form-group"><label>${escapeHtml(sLabel)} Name</label><input name="name" class="form-control" placeholder="e.g. Mathematics" required /></div>
+          <div class="form-group"><label>Code</label><input name="code" class="form-control" placeholder="e.g. MATH-101" /></div>
+          <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Add ${escapeHtml(sLabel)}</button></div>
+        </form>
+      </div>`
+    : '';
 
-    <div class="card">
-      <div class="card-header"><h3>All ${escapeHtml(sPlural)}</h3></div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Name</th><th>Code</th>${canManage ? '<th>Action</th>' : ''}</tr></thead>
-          <tbody>${subjectRows || `<tr><td colspan="${canManage ? 3 : 2}" class="empty-state">No ${escapeHtml(sPlural.toLowerCase())} created yet.</td></tr>`}</tbody>
-        </table>
+  if (subMode === 'subjects') {
+    document.getElementById('viewContainer').innerHTML = `
+      ${subjectFormCard}
+      <div class="card">
+        <div class="card-header"><h3>All ${escapeHtml(sPlural)}</h3></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>Code</th>${canManage ? '<th>Action</th>' : ''}</tr></thead>
+            <tbody>${subjectRows || `<tr><td colspan="${canManage ? 3 : 2}" class="empty-state">No ${escapeHtml(sPlural.toLowerCase())} created yet.</td></tr>`}</tbody>
+          </table>
+        </div>
       </div>
-    </div>
-  `;
+    `;
+  } else {
+    document.getElementById('viewContainer').innerHTML = `
+      ${groupFormCard}
+      ${assignTeacherCard}
+      <div class="card">
+        <div class="card-header"><h3>Active ${escapeHtml(gPlural)}</h3></div>
+        <div class="toolbar">
+          <input id="grpSearch" class="form-control search-input" placeholder="Search ${escapeHtml(gLabel.toLowerCase())}, ${escapeHtml(secLabel.toLowerCase())}, ${escapeHtml(sLabel.toLowerCase())}..." />
+        </div>
+        <div class="table-wrap">
+          <table id="grpTable">
+            <thead><tr><th>${escapeHtml(gLabel)}</th><th>${escapeHtml(secLabel)}</th><th>${escapeHtml(L('session', 'Session'))}</th><th>${escapeHtml(sPlural)}</th><th>Action</th></tr></thead>
+            <tbody>${groupRows || `<tr><td colspan="5" class="empty-state">No ${escapeHtml(gPlural.toLowerCase())} created yet.</td></tr>`}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
 
   attachTableFilter('grpTable', 'grpSearch');
 
@@ -784,10 +868,13 @@ async function renderStudentsTab() {
           <td>${escapeHtml(grpText)}</td>
           <td><span class="badge ${s.user?.is_active ? 'badge-success' : 'badge-danger'}">${s.user?.is_active ? 'Active' : 'Disabled'}</span></td>
           <td>
-            <div style="display:flex;gap:6px;">
-              <button type="button" class="btn btn-secondary btn-sm stu-info-btn" data-id="${s.id}">Info</button>
-              ${canManage ? `<button type="button" class="btn btn-secondary btn-sm stu-photo-btn" data-uid="${s.user?.id}" data-name="${escapeHtml(s.user?.name)}">Photo</button>` : ''}
-              ${canManage ? `<button type="button" class="btn btn-secondary btn-sm stu-move-btn" data-id="${s.id}">Promote / Transfer</button>` : ''}
+            <div class="row-action-wrap">
+              <button type="button" class="card-text-link primary row-action-toggle">View</button>
+              <div class="row-action-menu">
+                <button type="button" class="row-action-item stu-info-btn" data-id="${s.id}">Info</button>
+                ${canManage ? `<button type="button" class="row-action-item stu-photo-btn" data-uid="${s.user?.id}" data-name="${escapeHtml(s.user?.name)}">Photo</button>` : ''}
+                ${canManage ? `<button type="button" class="row-action-item stu-move-btn" data-id="${s.id}">Promote / Transfer</button>` : ''}
+              </div>
             </div>
           </td>
         </tr>`;
@@ -799,9 +886,9 @@ async function renderStudentsTab() {
       <div class="card">
         <div class="card-header">
           <h3>Enroll New Student</h3>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" id="openBulkPromoteBtn" class="btn btn-primary btn-sm">Bulk Promote</button>
-            <button type="button" id="openCsvImportBtn" class="btn btn-secondary btn-sm">Bulk CSV Import</button>
+          <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
+            <button type="button" id="openBulkPromoteBtn" class="card-text-link primary">Bulk Promote</button>
+            <button type="button" id="openCsvImportBtn" class="card-text-link primary">Bulk CSV Import</button>
           </div>
         </div>
         <form id="enrollStudentForm" class="form-grid">
@@ -1105,10 +1192,12 @@ async function renderStudentsTab() {
   }
 }
 
-async function renderUsersTab() {
-  setHeader('Users & Staff', 'Manage admins, teachers, multi-role accounts, and soft-deleted recovery');
+async function renderUsersTab(roleFilter = null) {
+  const heading = roleFilter === 'admin' ? 'Admins' : roleFilter === 'teacher' ? 'Teachers' : 'Users & Staff';
+  setHeader(heading, 'Manage admins, teachers, multi-role accounts, and soft-deleted recovery');
   const res = await apiRequest('/api/users?limit=100&includeDeleted=true');
-  const users = res.items || [];
+  const allUsers = res.items || [];
+  const users = roleFilter ? allUsers.filter((u) => Array.isArray(u.roles) && u.roles.includes(roleFilter)) : allUsers;
 
   const rows = users
     .map((u) => {
@@ -1126,33 +1215,38 @@ async function renderUsersTab() {
             }
           </td>
           <td>
-            <div style="display:flex;gap:6px;">
-              <button type="button" class="btn btn-secondary btn-sm usr-info-btn" data-id="${u.id}">Info</button>
-              ${
-                isDeleted
-                  ? `<button type="button" class="btn btn-primary btn-sm usr-restore-btn" data-id="${u.id}">Restore</button>`
-                  : `<button type="button" class="btn btn-secondary btn-sm usr-edit-btn" data-id="${u.id}">Edit</button>
-                     ${u.id !== state.user.id ? `<button type="button" class="btn btn-danger btn-sm usr-del-btn" data-id="${u.id}">Delete</button>` : ''}`
-              }
+            <div class="row-action-wrap">
+              <button type="button" class="card-text-link primary row-action-toggle">View</button>
+              <div class="row-action-menu">
+                <button type="button" class="row-action-item usr-info-btn" data-id="${u.id}">Info</button>
+                ${
+                  isDeleted
+                    ? `<button type="button" class="row-action-item usr-restore-btn" data-id="${u.id}">Restore</button>`
+                    : `<button type="button" class="row-action-item usr-edit-btn" data-id="${u.id}">Edit</button>
+                       ${u.id !== state.user.id ? `<button type="button" class="row-action-item danger usr-del-btn" data-id="${u.id}">Delete</button>` : ''}`
+                }
+              </div>
             </div>
           </td>
         </tr>`;
     })
     .join('');
 
+  const formTitle = roleFilter === 'teacher' ? 'Create Teacher' : roleFilter === 'admin' ? 'Create Admin' : 'Create Staff';
+
   document.getElementById('viewContainer').innerHTML = `
     <div class="card">
-      <div class="card-header"><h3>Create Staff / Multi-Role User</h3></div>
+      <div class="card-header"><h3>${formTitle}</h3></div>
       <form id="createStaffForm" class="form-grid">
         <div class="form-group"><label>Full Name</label><input name="name" class="form-control" required /></div>
         <div class="form-group"><label>Email</label><input name="email" type="email" class="form-control" required /></div>
         <div class="form-group"><label>Phone</label><input name="phone" class="form-control" /></div>
         <div class="form-group"><label>Password</label><input name="password" type="password" class="form-control" minlength="6" required /></div>
         <div class="form-group" style="grid-column:1 / -1;">
-          <label>Assign Roles (multi-role supported)</label>
-          <div style="display:flex;gap:16px;flex-wrap:wrap;padding:6px 0;">
-            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" class="new-role-cb" value="teacher" checked /> Teacher</label>
-            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" class="new-role-cb" value="admin" /> Admin</label>
+          <label>Assign Roles</label>
+          <div class="role-check-group">
+            <label class="role-check-pill"><input type="checkbox" class="new-role-cb" value="teacher" ${roleFilter !== 'admin' ? 'checked' : ''} ${roleFilter === 'teacher' ? 'onclick="return false;"' : ''} /> <span>Teacher</span></label>
+            <label class="role-check-pill"><input type="checkbox" class="new-role-cb" value="admin" ${roleFilter === 'admin' ? 'checked' : ''} ${roleFilter === 'admin' ? 'onclick="return false;"' : ''} /> <span>Admin</span></label>
           </div>
         </div>
         <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Create Account</button></div>
@@ -1160,7 +1254,7 @@ async function renderUsersTab() {
     </div>
 
     <div class="card">
-      <div class="card-header"><h3>All Accounts</h3></div>
+      <div class="card-header"><h3>All ${escapeHtml(heading)}</h3></div>
       <div class="toolbar">
         <input id="usrSearch" class="form-control search-input" placeholder="Search name, email, role..." />
       </div>
@@ -1216,9 +1310,9 @@ async function renderUsersTab() {
            </div>`
         : `<div class="form-group" style="grid-column:1 / -1;">
              <label>Roles (Teacher / Admin)</label>
-             <div style="display:flex;gap:16px;flex-wrap:wrap;">
-               <label><input type="checkbox" class="edit-role-cb" value="admin" ${u.roles.includes('admin') ? 'checked' : ''} /> Admin</label>
-               <label><input type="checkbox" class="edit-role-cb" value="teacher" ${u.roles.includes('teacher') ? 'checked' : ''} /> Teacher</label>
+             <div class="role-check-group">
+               <label class="role-check-pill"><input type="checkbox" class="edit-role-cb" value="admin" ${u.roles.includes('admin') ? 'checked' : ''} /> <span>Admin</span></label>
+               <label class="role-check-pill"><input type="checkbox" class="edit-role-cb" value="teacher" ${u.roles.includes('teacher') ? 'checked' : ''} /> <span>Teacher</span></label>
              </div>
            </div>`;
       const html = `
@@ -1365,7 +1459,18 @@ async function renderTimetableTab() {
         <td>${escapeHtml(s.subject?.name || 'N/A')}</td>
         <td>${escapeHtml(s.teacher?.name || 'N/A')}</td>
         <td>${escapeHtml(s.room || 'N/A')}</td>
-        ${canManage ? `<td><button type="button" class="btn btn-danger btn-sm del-tt-btn" data-id="${s.id}">Delete</button></td>` : ''}
+        ${
+          canManage
+            ? `<td>
+                <div class="row-action-wrap">
+                  <button type="button" class="card-text-link primary row-action-toggle">View</button>
+                  <div class="row-action-menu">
+                    <button type="button" class="row-action-item danger del-tt-btn" data-id="${s.id}">Delete</button>
+                  </div>
+                </div>
+              </td>`
+            : ''
+        }
       </tr>`;
     })
     .join('');
@@ -1444,35 +1549,97 @@ async function renderTimetableTab() {
                       <div>${escapeHtml(s.teacher?.name || 'No teacher')}</div>
                       ${s.room ? `<div>${escapeHtml(s.room)}</div>` : ''}
                     </div>
-                    ${canManage ? `<button type="button" class="btn btn-danger btn-sm del-tt-btn" style="margin-top:6px;width:100%;" data-id="${s.id}">Delete</button>` : ''}
+                    ${canManage ? `<button type="button" class="card-text-link del-tt-btn" style="margin-top:6px;text-align:left;color:var(--danger-text);" data-id="${s.id}">Delete</button>` : ''}
                   </div>`;
                 })
                 .join('')
             : '<div class="empty-state" style="padding:18px 8px;">No classes</div>';
           return `
-            <div class="tt-day-col">
-              <h4>${day}</h4>
-              ${cards}
+            <div class="tt-day-group">
+              <h4 class="tt-day-heading">${day}</h4>
+              <div class="tt-day-col">
+                ${cards}
+              </div>
             </div>`;
         })
         .join('')}
     </div>
   `;
 
-  const isGrid = state.ttView !== 'table';
+  const parseTimeMins = (str) => {
+    const m = String(str || '').match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+    if (!m) return 9999;
+    let h = Number(m[1]) % 12;
+    if (m[3].toUpperCase() === 'PM') h += 12;
+    return h * 60 + Number(m[2]);
+  };
+  const uniqueTimes = Array.from(new Set(slots.map((s) => s.period_time).filter(Boolean))).sort(
+    (a, b) => parseTimeMins(a) - parseTimeMins(b)
+  );
+  const matrixHtml = uniqueTimes.length
+    ? `
+      <div class="table-wrap">
+        <table class="tt-matrix-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              ${days.map((d) => `<th>${d}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${uniqueTimes
+              .map((timeKey) => {
+                const tParts = String(timeKey).split(/\s*-\s*/);
+                const timeHtml = tParts.length === 2
+                  ? `<div style="color:var(--text);font-weight:700;">${escapeHtml(tParts[0])}</div><div style="color:var(--muted);font-weight:500;font-size:11.5px;margin-top:2px;">${escapeHtml(tParts[1])}</div>`
+                  : `<div style="color:var(--text);font-weight:700;">${escapeHtml(timeKey)}</div>`;
+                const cells = days
+                  .map((day) => {
+                    const matched = slots.filter((s) => s.day_of_week === day && s.period_time === timeKey);
+                    if (!matched.length) return '<td></td>';
+                    return `
+                      <td>
+                        <div class="tt-matrix-cell">
+                          ${matched
+                            .map(
+                              (s) => `
+                            <div class="tt-matrix-item">
+                              <strong style="display:block;color:var(--text);font-size:13px;">${escapeHtml(s.subject?.name || 'N/A')}</strong>
+                              <div style="color:var(--primary);font-weight:600;font-size:11.5px;margin-top:2px;">${escapeHtml(s.group?.name || '')}${s.group?.section ? ` (${escapeHtml(s.group.section)})` : ''}</div>
+                              ${s.teacher?.name ? `<div style="color:var(--muted);font-size:11.5px;margin-top:2px;">${escapeHtml(s.teacher.name)}</div>` : ''}
+                              ${s.room ? `<div style="color:var(--muted);font-size:11.5px;">${escapeHtml(s.room)}</div>` : ''}
+                              ${canManage ? `<button type="button" class="card-text-link del-tt-btn" style="margin-top:4px;font-size:11.5px;color:var(--danger-text);" data-id="${s.id}">Delete</button>` : ''}
+                            </div>`
+                            )
+                            .join('')}
+                        </div>
+                      </td>`;
+                  })
+                  .join('');
+                return `<tr><td>${timeHtml}</td>${cells}</tr>`;
+              })
+              .join('')}
+          </tbody>
+        </table>
+      </div>`
+    : '<div class="empty-state">No timetable slots found.</div>';
+
+  const curView = ['grid', 'matrix', 'table'].includes(state.ttView) ? state.ttView : 'matrix';
 
   document.getElementById('viewContainer').innerHTML = `
     ${addForm}
     <div class="card">
       <div class="card-header">
         <h3>Timetable Schedule</h3>
-        <div class="sub-tabs" style="margin-bottom:0;">
-          <button type="button" class="sub-tab-btn ${isGrid ? 'active' : ''}" data-tt-view="grid">Weekly Grid</button>
-          <button type="button" class="sub-tab-btn ${!isGrid ? 'active' : ''}" data-tt-view="table">Table View</button>
+        <div class="tt-view-switch">
+          <button type="button" class="tt-view-btn ${curView === 'matrix' ? 'active' : ''}" data-tt-view="matrix">Day Columns</button>
+          <button type="button" class="tt-view-btn ${curView === 'grid' ? 'active' : ''}" data-tt-view="grid">Weekly Grid</button>
+          <button type="button" class="tt-view-btn ${curView === 'table' ? 'active' : ''}" data-tt-view="table">Table View</button>
         </div>
       </div>
-      <div id="ttGridWrap" style="display:${isGrid ? 'block' : 'none'};">${gridHtml}</div>
-      <div id="ttTableWrap" style="display:${!isGrid ? 'block' : 'none'};">
+      <div id="ttGridWrap" style="display:${curView === 'grid' ? 'block' : 'none'};">${gridHtml}</div>
+      <div id="ttMatrixWrap" style="display:${curView === 'matrix' ? 'block' : 'none'};">${matrixHtml}</div>
+      <div id="ttTableWrap" style="display:${curView === 'table' ? 'block' : 'none'};">
         <div class="toolbar">
           <input id="ttSearch" class="form-control search-input" placeholder="Search ${escapeHtml(sLabel.toLowerCase())}, teacher, room..." />
           <select id="ttDay" class="form-control filter-select">
@@ -1497,8 +1664,10 @@ async function renderTimetableTab() {
       state.ttView = btn.dataset.ttView;
       document.querySelectorAll('[data-tt-view]').forEach((b) => b.classList.toggle('active', b === btn));
       const gWrap = document.getElementById('ttGridWrap');
+      const mWrap = document.getElementById('ttMatrixWrap');
       const tWrap = document.getElementById('ttTableWrap');
       if (gWrap) gWrap.style.display = state.ttView === 'grid' ? 'block' : 'none';
+      if (mWrap) mWrap.style.display = state.ttView === 'matrix' ? 'block' : 'none';
       if (tWrap) tWrap.style.display = state.ttView === 'table' ? 'block' : 'none';
     });
   });
@@ -1922,15 +2091,19 @@ function renderSettings() {
   });
 }
 
-async function renderPtmTab() {
+async function renderPtmTab(slotType = 'doubt') {
+  const isPtm = slotType === 'ptm';
   const gLabel = L('group', 'Group');
   const canManage = hasPerm('ptm:manage');
   const canBook = hasPerm('ptm:book');
   const today = new Date().toISOString().slice(0, 10);
-  setHeader('PTM & Doubt Clearing Slots', 'Schedule and book one-on-one parent teacher meetings or doubt sessions');
+  setHeader(
+    isPtm ? 'Parent Teacher Meetings (PTM)' : 'Student Doubt Slots',
+    isPtm ? 'Schedule and book parent teacher meeting slots' : 'Schedule and book one-on-one doubt clearing sessions for students'
+  );
 
   const [ptmRes, groupsRes] = await Promise.all([
-    apiRequest('/api/ptm'),
+    apiRequest(`/api/ptm?slot_type=${encodeURIComponent(slotType)}`),
     canManage && hasPerm('groups:read') ? apiRequest('/api/groups?limit=100') : Promise.resolve({ items: [] }),
   ]);
 
@@ -1954,23 +2127,23 @@ async function renderPtmTab() {
   const createCard = canManage
     ? `
       <div class="card">
-        <h3>Create PTM or Doubt Slot</h3>
-        <form id="ptmCreateForm" class="form-grid" style="margin-top:12px;">
+        <div class="card-header"><h3>${isPtm ? 'Create PTM Slot (For Parents)' : 'Create Doubt Slot (For Students)'}</h3></div>
+        <form id="ptmCreateForm" class="form-grid">
           <div class="form-group"><label>Session Title</label>
-            <input type="text" id="ptmTitle" class="form-control" placeholder="Doubt Clearing or PTM" required />
+            <input type="text" id="ptmTitle" class="form-control" placeholder="${isPtm ? 'e.g. Term 1 PTM' : 'e.g. Physics Doubts'}" required />
           </div>
           <div class="form-group"><label>Date</label>
             <input type="date" id="ptmDate" class="form-control" value="${today}" required />
           </div>
           <div class="form-group"><label>Start Time</label>
-            <div style="display:flex;gap:6px;">
+            <div class="time-picker-row">
               <select id="ptmStartH" class="form-control">${hourOpts.replace('value="10"', 'value="10" selected')}</select>
               <select id="ptmStartM" class="form-control">${minOpts}</select>
               <select id="ptmStartAp" class="form-control"><option value="AM" selected>AM</option><option value="PM">PM</option></select>
             </div>
           </div>
           <div class="form-group"><label>End Time</label>
-            <div style="display:flex;gap:6px;">
+            <div class="time-picker-row">
               <select id="ptmEndH" class="form-control">${hourOpts.replace('value="10"', 'value="10" selected')}</select>
               <select id="ptmEndM" class="form-control">${minOpts.replace('value="30"', 'value="30" selected')}</select>
               <select id="ptmEndAp" class="form-control"><option value="AM" selected>AM</option><option value="PM">PM</option></select>
@@ -2005,74 +2178,102 @@ async function renderPtmTab() {
 
   const rows = slots
     .map((s) => {
-      const stuName = s.bookedStudent?.user?.name || '';
-      const stuRoll = s.bookedStudent?.roll_number ? ` (${s.bookedStudent.roll_number})` : '';
-      const modeLabel = s.meeting_mode === 'online' ? 'Online' : 'In Person';
       let actions = '';
       if (canBook && !canManage) {
         if (s.status === 'open') {
           actions = `
-            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-              <input type="text" class="ptm-book-note" data-id="${s.id}" placeholder="Topic or doubt note" style="min-width:140px;padding:6px 10px;" />
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <input type="text" class="form-control ptm-book-note" data-id="${s.id}" placeholder="${isPtm ? 'Parent name & topic' : 'Topic or doubt note'}" style="min-width:140px;width:auto;padding:6px 12px;font-size:12.5px;" />
               <button type="button" class="btn btn-primary btn-sm ptm-book-btn" data-id="${s.id}">Book Slot</button>
+              <button type="button" class="card-text-link primary ptm-info-btn" data-id="${s.id}">Info</button>
             </div>`;
-        } else if (s.status === 'booked') {
-          actions = `<button type="button" class="btn btn-secondary btn-sm ptm-cancel-btn" data-id="${s.id}">Cancel Booking</button>`;
+        } else {
+          actions = `
+            <div class="row-action-wrap">
+              <button type="button" class="card-text-link primary row-action-toggle">View</button>
+              <div class="row-action-menu">
+                <button type="button" class="row-action-item ptm-info-btn" data-id="${s.id}">Info</button>
+                ${s.status === 'booked' ? `<button type="button" class="row-action-item danger ptm-cancel-btn" data-id="${s.id}">Cancel Booking</button>` : ''}
+              </div>
+            </div>`;
         }
       } else if (canManage) {
         actions = `
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            ${s.status === 'booked' ? `<button type="button" class="btn btn-primary btn-sm ptm-status-btn" data-id="${s.id}" data-status="completed">Mark Completed</button>` : ''}
-            ${s.status === 'open' || s.status === 'booked' ? `<button type="button" class="btn btn-secondary btn-sm ptm-cancel-btn" data-id="${s.id}">Cancel</button>` : ''}
-            <button type="button" class="btn btn-danger btn-sm ptm-del-btn" data-id="${s.id}">Delete</button>
+          <div class="row-action-wrap">
+            <button type="button" class="card-text-link primary row-action-toggle">View</button>
+            <div class="row-action-menu">
+              <button type="button" class="row-action-item ptm-info-btn" data-id="${s.id}">Info</button>
+              ${s.status === 'booked' ? `<button type="button" class="row-action-item ptm-status-btn" data-id="${s.id}" data-status="completed">Mark Completed</button>` : ''}
+              ${s.status === 'open' || s.status === 'booked' ? `<button type="button" class="row-action-item ptm-cancel-btn" data-id="${s.id}">Cancel Slot</button>` : ''}
+              <button type="button" class="row-action-item danger ptm-del-btn" data-id="${s.id}">Delete</button>
+            </div>
           </div>`;
+      } else {
+        actions = `<button type="button" class="card-text-link primary ptm-info-btn" data-id="${s.id}">Info</button>`;
       }
 
       return `
         <tr>
           <td><strong>${escapeHtml(s.slot_date)}</strong><div class="muted" style="font-size:12px;">${escapeHtml(s.start_time)} to ${escapeHtml(s.end_time)}</div></td>
-          <td><strong>${escapeHtml(s.title)}</strong>${s.meeting_link ? `<div class="muted" style="font-size:12px;">${escapeHtml(s.meeting_link)}</div>` : ''}</td>
+          <td><strong>${escapeHtml(s.title)}</strong></td>
           <td>${s.teacher ? escapeHtml(s.teacher.name) : ''}</td>
-          <td>${s.group ? `${escapeHtml(s.group.name)} ${s.group.section ? `(${escapeHtml(s.group.section)})` : ''}` : 'All'}</td>
-          <td>${modeLabel}</td>
           <td>${statusBadge(s.status)}</td>
-          <td>${stuName ? `${escapeHtml(stuName)}${escapeHtml(stuRoll)}${s.booking_note ? `<div class="muted" style="font-size:12px;">${escapeHtml(s.booking_note)}</div>` : ''}` : '<span class="muted">Not booked</span>'}</td>
-          <td>${actions || '<span class="muted">None</span>'}</td>
+          <td>${actions}</td>
         </tr>`;
     })
     .join('');
 
   document.getElementById('viewContainer').innerHTML = `
-    <div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
-      <div><strong>Slot Summary</strong></div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <span class="badge badge-info">${openCount} Open</span>
-        <span class="badge badge-warn">${bookedCount} Booked</span>
-        <span class="badge badge-success">${completedCount} Completed</span>
+    <div class="card">
+      <div class="card-header" style="margin-bottom:0;">
+        <h3>Slot Summary</h3>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <span class="badge badge-info">${openCount} Open</span>
+          <span class="badge badge-warn">${bookedCount} Booked</span>
+          <span class="badge badge-success">${completedCount} Completed</span>
+        </div>
       </div>
     </div>
     ${createCard}
     <div class="card">
-      <h3>Available & Booked Slots</h3>
-      <div class="table-wrap" style="margin-top:10px;">
+      <div class="card-header"><h3>Available &amp; Booked Slots</h3></div>
+      <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th>Date & Time</th>
               <th>Session</th>
               <th>Teacher</th>
-              <th>${escapeHtml(gLabel)}</th>
-              <th>Mode</th>
               <th>Status</th>
-              <th>Booked By</th>
               <th>Action</th>
             </tr>
           </thead>
-          <tbody>${rows || '<tr><td colspan="8" class="muted">No PTM or doubt slots available</td></tr>'}</tbody>
+          <tbody>${rows || '<tr><td colspan="5" class="muted">No PTM or doubt slots available</td></tr>'}</tbody>
         </table>
       </div>
     </div>
   `;
+
+  document.querySelectorAll('.ptm-info-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const s = slots.find((x) => x.id === Number(btn.dataset.id));
+      if (!s) return;
+      const stuName = s.bookedStudent?.user?.name || '';
+      const stuRoll = s.bookedStudent?.roll_number ? ` (${s.bookedStudent.roll_number})` : '';
+      openInfoModal('Slot Details', [
+        { label: 'Session', value: s.title },
+        { label: 'Date', value: s.slot_date },
+        { label: 'Time', value: `${s.start_time} to ${s.end_time}` },
+        { label: 'Teacher', value: s.teacher?.name },
+        { label: gLabel, value: s.group ? `${s.group.name}${s.group.section ? ` (${s.group.section})` : ''}` : 'All' },
+        { label: 'Mode', value: s.meeting_mode === 'online' ? 'Online' : 'In Person' },
+        { label: 'Meeting Link / Room', value: s.meeting_link || 'N/A' },
+        { label: 'Status', value: s.status },
+        { label: 'Booked By', value: stuName ? `${stuName}${stuRoll}` : 'Not booked' },
+        { label: 'Booking Note', value: s.booking_note || 'N/A' },
+      ]);
+    });
+  });
 
   document.getElementById('ptmCreateForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -2084,6 +2285,7 @@ async function renderPtmTab() {
         method: 'POST',
         body: JSON.stringify({
           title: document.getElementById('ptmTitle').value,
+          slot_type: slotType,
           slot_date: document.getElementById('ptmDate').value,
           start_time: startTime,
           end_time: endTime,
@@ -2214,8 +2416,8 @@ async function renderSyllabusTab() {
   const addCard = canManage
     ? `
       <div class="card">
-        <h3>Add Syllabus Topic</h3>
-        <form id="addSyllabusForm" class="form-grid" style="margin-top:12px;">
+        <div class="card-header"><h3>Add Syllabus Topic</h3></div>
+        <form id="addSyllabusForm" class="form-grid">
           <div class="form-group"><label>${escapeHtml(gLabel)}</label>
             <select id="sylAddGroup" class="form-control" required>${addGroupOpts}</select>
           </div>
@@ -2254,12 +2456,15 @@ async function renderSyllabusTab() {
         <td>${t.completed_date ? escapeHtml(t.completed_date) : 'Not yet'}</td>
         ${
           canManage
-            ? `<td style="white-space:nowrap;">
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  ${t.status !== 'in_progress' ? `<button type="button" class="btn btn-secondary btn-sm syl-status-btn" data-id="${t.id}" data-status="in_progress">In Progress</button>` : ''}
-                  ${t.status !== 'completed' ? `<button type="button" class="btn btn-primary btn-sm syl-status-btn" data-id="${t.id}" data-status="completed">Mark Completed</button>` : ''}
-                  ${t.status !== 'pending' ? `<button type="button" class="btn btn-secondary btn-sm syl-status-btn" data-id="${t.id}" data-status="pending">Reset</button>` : ''}
-                  <button type="button" class="btn btn-danger btn-sm syl-del-btn" data-id="${t.id}">Delete</button>
+            ? `<td>
+                <div class="row-action-wrap">
+                  <button type="button" class="card-text-link primary row-action-toggle">View</button>
+                  <div class="row-action-menu">
+                    ${t.status !== 'in_progress' ? `<button type="button" class="row-action-item syl-status-btn" data-id="${t.id}" data-status="in_progress">In Progress</button>` : ''}
+                    ${t.status !== 'completed' ? `<button type="button" class="row-action-item syl-status-btn" data-id="${t.id}" data-status="completed">Mark Completed</button>` : ''}
+                    ${t.status !== 'pending' ? `<button type="button" class="row-action-item syl-status-btn" data-id="${t.id}" data-status="pending">Reset</button>` : ''}
+                    <button type="button" class="row-action-item danger syl-del-btn" data-id="${t.id}">Delete</button>
+                  </div>
                 </div>
               </td>`
             : ''
@@ -2276,13 +2481,13 @@ async function renderSyllabusTab() {
           <div class="muted" style="margin-top:4px;">${summary.completed} of ${summary.total} topics completed (${summary.percent}%)</div>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <span class="badge badge-success">${summary.completed} Completed</span>
           <span class="badge badge-info">${summary.in_progress} In Progress</span>
           <span class="badge badge-warn">${summary.pending} Pending</span>
+          <span class="badge badge-success">${summary.completed} Completed</span>
         </div>
       </div>
-      <div style="margin-top:12px;height:10px;background:#e2e8f0;border-radius:999px;overflow:hidden;">
-        <div style="height:100%;width:${summary.percent}%;background:#2563eb;transition:width .25s ease;"></div>
+      <div class="progress-track">
+        <div class="progress-fill" style="width:${summary.percent}%"></div>
       </div>
       <div class="form-grid" style="margin-top:16px;">
         ${groups.length > 0 ? `<div class="form-group"><label>Filter by ${escapeHtml(gLabel)}</label>
@@ -2295,8 +2500,8 @@ async function renderSyllabusTab() {
     </div>
     ${addCard}
     <div class="card">
-      <h3>Syllabus Topics</h3>
-      <div class="table-wrap" style="margin-top:10px;">
+      <div class="card-header"><h3>Syllabus Topics</h3></div>
+      <div class="table-wrap">
         <table>
           <thead>
             <tr>
@@ -2378,16 +2583,21 @@ async function renderAttendanceTab() {
   const canMark = hasPerm('attendance:mark');
   const canApplyLeave = hasPerm('leaves:apply');
   const canReviewLeave = hasPerm('leaves:review');
+  const canManageTchAtt = hasPerm('teacher_attendance:manage');
+  const canViewTchAtt = canManageTchAtt || hasPerm('teacher_attendance:read_own');
   const today = new Date().toISOString().slice(0, 10);
 
   setHeader('Attendance', `Track daily or ${sLabel.toLowerCase()}-wise attendance, leave requests, and alerts`);
 
-  const [attRes, reportRes, groupsRes, subjectsRes, leavesRes] = await Promise.all([
+  const [attRes, reportRes, groupsRes, subjectsRes, leavesRes, tchListRes, tchAttRes, tchRepRes] = await Promise.all([
     apiRequest('/api/attendance?limit=100'),
     apiRequest('/api/attendance/report'),
     canMark ? apiRequest('/api/groups?limit=100') : Promise.resolve({ items: [] }),
     canMark ? apiRequest('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
     apiRequest('/api/leaves').catch(() => ({ items: [] })),
+    canManageTchAtt ? apiRequest('/api/teacher-attendance/teachers').catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+    canViewTchAtt ? apiRequest('/api/teacher-attendance').catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+    canViewTchAtt ? apiRequest('/api/teacher-attendance/report').catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
   ]);
 
   const leaves = leavesRes.items || [];
@@ -2506,12 +2716,100 @@ async function renderAttendanceTab() {
       </div>`
     : '';
 
-  const attSubTab = state.attSubTab === 'leaves' ? 'leaves' : 'mark';
+  const attSubTab = state.attSubTab === 'leaves' ? 'leaves' : state.attSubTab === 'teachers' && canViewTchAtt ? 'teachers' : 'mark';
+
+  const tchList = tchListRes.items || [];
+  const tchAttLogs = tchAttRes.items || [];
+  const tchRepRows = (tchRepRes.items || [])
+    .map(
+      (r) => `
+      <tr>
+        <td><strong>${escapeHtml(r.teacher_name)}</strong></td>
+        <td>${r.present} / ${r.total} (Late ${r.late}, Leave ${r.leave}, Absent ${r.absent})</td>
+        <td><span class="badge badge-info">${r.percentage}%</span></td>
+      </tr>`
+    )
+    .join('');
+
+  const tchLogRows = tchAttLogs
+    .map((a) => {
+      const bCls = a.status === 'present' ? 'badge-success' : a.status === 'absent' ? 'badge-danger' : a.status === 'leave' ? 'badge-info' : 'badge-warning';
+      return `
+      <tr>
+        <td>${escapeHtml(a.date)}</td>
+        <td><strong>${escapeHtml(a.teacher?.name || '')}</strong></td>
+        <td><span class="badge ${bCls}" style="text-transform:capitalize;">${escapeHtml(a.status)}</span></td>
+        <td>${escapeHtml(a.remarks || '')}</td>
+      </tr>`;
+    })
+    .join('');
+
+  const tchMarkRows = tchList
+    .map(
+      (t) => `
+      <tr data-tid="${t.id}">
+        <td><strong>${escapeHtml(t.name)}</strong><div class="muted" style="font-size:12px;">${escapeHtml(t.email || '')}</div></td>
+        <td>
+          <div class="day-pills">
+            <label class="day-pill"><input type="radio" name="tch_att_${t.id}" value="present" checked /><span>Present</span></label>
+            <label class="day-pill"><input type="radio" name="tch_att_${t.id}" value="absent" /><span>Absent</span></label>
+            <label class="day-pill"><input type="radio" name="tch_att_${t.id}" value="late" /><span>Late</span></label>
+            <label class="day-pill"><input type="radio" name="tch_att_${t.id}" value="leave" /><span>Leave</span></label>
+          </div>
+        </td>
+        <td><input type="text" class="form-control tch-att-rem" placeholder="Remark (optional)" /></td>
+      </tr>`
+    )
+    .join('');
+
+  const tchPane = canViewTchAtt
+    ? `
+      <div id="attTeachersPane" style="display:${attSubTab === 'teachers' ? 'block' : 'none'};">
+        ${
+          canManageTchAtt
+            ? `<div class="card">
+                 <div class="card-header"><h3>Mark Teacher Attendance</h3></div>
+                 <div class="form-grid">
+                   <div class="form-group"><label>Date</label><input id="tchAttDate" type="date" class="form-control" value="${today}" /></div>
+                   <div class="form-group" style="display:flex;align-items:flex-end;">
+                     <button type="button" id="saveTchAttBtn" class="btn btn-primary">Save Teacher Attendance</button>
+                   </div>
+                 </div>
+                 <div class="table-wrap" style="margin-top:10px;">
+                   <table id="tchMarkTable">
+                     <thead><tr><th>Teacher</th><th>Status</th><th>Remarks</th></tr></thead>
+                     <tbody>${tchMarkRows || '<tr><td colspan="3" class="empty-state">No teachers found.</td></tr>'}</tbody>
+                   </table>
+                 </div>
+               </div>`
+            : ''
+        }
+        <div class="card">
+          <div class="card-header"><h3>Teacher Attendance Summary</h3></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Teacher</th><th>Breakdown</th><th>Percentage</th></tr></thead>
+              <tbody>${tchRepRows || '<tr><td colspan="3" class="empty-state">No teacher attendance records yet.</td></tr>'}</tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>Teacher Attendance Log</h3></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Date</th><th>Teacher</th><th>Status</th><th>Remarks</th></tr></thead>
+              <tbody>${tchLogRows || '<tr><td colspan="4" class="empty-state">No logs yet.</td></tr>'}</tbody>
+            </table>
+          </div>
+        </div>
+      </div>`
+    : '';
 
   document.getElementById('viewContainer').innerHTML = `
     <div class="sub-tabs">
       <button type="button" class="sub-tab-btn ${attSubTab === 'mark' ? 'active' : ''}" data-att-tab="mark">Attendance &amp; Log</button>
       <button type="button" class="sub-tab-btn ${attSubTab === 'leaves' ? 'active' : ''}" data-att-tab="leaves">Leave Requests (${pendingLeavesCount} pending)</button>
+      ${canViewTchAtt ? `<button type="button" class="sub-tab-btn ${attSubTab === 'teachers' ? 'active' : ''}" data-att-tab="teachers">Teacher Attendance</button>` : ''}
     </div>
 
     <div id="attMainPane" style="display:${attSubTab === 'mark' ? 'block' : 'none'};">
@@ -2561,6 +2859,7 @@ async function renderAttendanceTab() {
         </div>
       </div>
     </div>
+    ${tchPane}
   `;
 
   document.querySelectorAll('[data-att-tab]').forEach((btn) => {
@@ -2569,9 +2868,35 @@ async function renderAttendanceTab() {
       document.querySelectorAll('[data-att-tab]').forEach((b) => b.classList.toggle('active', b === btn));
       const pMain = document.getElementById('attMainPane');
       const pLv = document.getElementById('attLeavesPane');
+      const pTch = document.getElementById('attTeachersPane');
       if (pMain) pMain.style.display = state.attSubTab === 'mark' ? 'block' : 'none';
       if (pLv) pLv.style.display = state.attSubTab === 'leaves' ? 'block' : 'none';
+      if (pTch) pTch.style.display = state.attSubTab === 'teachers' ? 'block' : 'none';
     });
+  });
+
+  document.getElementById('saveTchAttBtn')?.addEventListener('click', async () => {
+    const dateVal = document.getElementById('tchAttDate')?.value;
+    const records = Array.from(document.querySelectorAll('#tchMarkTable tbody tr[data-tid]')).map((tr) => {
+      const tid = Number(tr.dataset.tid);
+      const checked = tr.querySelector(`input[name="tch_att_${tid}"]:checked`);
+      return {
+        teacher_id: tid,
+        status: checked ? checked.value : 'present',
+        remarks: tr.querySelector('.tch-att-rem')?.value || '',
+      };
+    });
+    if (!records.length) return showFeedback('No teachers to mark', 'error');
+    try {
+      const res = await apiRequest('/api/teacher-attendance/bulk', {
+        method: 'POST',
+        body: JSON.stringify({ date: dateVal, records }),
+      });
+      showFeedback(res.message);
+      loadActiveTab();
+    } catch (err) {
+      showFeedback(err.message, 'error');
+    }
   });
 
   document.getElementById('applyLeaveForm')?.addEventListener('submit', async (e) => {
@@ -3335,11 +3660,11 @@ async function renderQuizzesTab() {
   }
 }
 
-async function renderResultsTab() {
+async function renderResultsTab(subMode = 'exams') {
   const gLabel = L('group', 'Group');
   const sLabel = L('subject', 'Subject');
   const canManage = hasPerm('results:manage') || hasPerm('results:manage_assigned');
-  setHeader('Exams & Results', `Grading (${state.config.grading.toUpperCase()}), rank lists & PDF result cards`);
+  setHeader(subMode === 'results' ? 'Results & Rank Lists' : 'Exams', `Grading (${state.config.grading.toUpperCase()}), rank lists & PDF result cards`);
 
   const [examsRes, groupsRes, subjectsRes, studentsRes] = await Promise.all([
     apiRequest('/api/results/exams'),
@@ -3412,25 +3737,159 @@ async function renderResultsTab() {
     })
     .join('');
 
-  document.getElementById('viewContainer').innerHTML = `
-    ${createCard}
-    <div class="card">
-      <div class="card-header">
-        <h3>Exams</h3>
-        ${
-          studentIdForCard
-            ? `<a class="btn btn-primary btn-sm" href="/api/results/report-card/${studentIdForCard}/pdf" target="_blank">Download Result Card PDF</a>`
-            : ''
+  if (subMode === 'results') {
+    const stuList = canManage ? (studentsRes.items || []) : [];
+    const stuOpts = stuList
+      .map((s) => `<option value="${s.id}">${escapeHtml(s.user?.name || 'Student')} (${escapeHtml(s.roll_number)})</option>`)
+      .join('');
+    const groupsList = groupsRes.items || [];
+
+    const mySummaryRows = !canManage
+      ? exams
+          .map((ex) => `
+            <tr>
+              <td>${escapeHtml(ex.exam_date)}</td>
+              <td><strong>${escapeHtml(ex.title)}</strong></td>
+              <td>${escapeHtml(ex.subject?.name || 'N/A')}</td>
+              <td>${
+                ex.my_mark
+                  ? ex.my_mark.appeared && ex.my_mark.marks_obtained !== null
+                    ? `<strong>${ex.my_mark.marks_obtained} / ${ex.max_marks}</strong> <span class="badge badge-success">${escapeHtml(ex.my_mark.gradeDisplay)}</span>`
+                    : '<span class="badge badge-danger">Absent</span>'
+                  : '<span class="muted">Pending</span>'
+              }</td>
+            </tr>`)
+          .join('')
+      : '';
+
+    const myTotalObt = !canManage
+      ? exams.reduce((sum, ex) => sum + (ex.my_mark?.appeared && ex.my_mark.marks_obtained !== null ? Number(ex.my_mark.marks_obtained) : 0), 0)
+      : 0;
+    const myTotalMax = !canManage
+      ? exams.reduce((sum, ex) => sum + (ex.my_mark ? Number(ex.max_marks) : 0), 0)
+      : 0;
+    const myPct = myTotalMax > 0 ? Math.round((myTotalObt / myTotalMax) * 1000) / 10 : 0;
+
+    if (canManage) {
+      document.getElementById('viewContainer').innerHTML = `
+        <div class="card">
+          <div class="card-header"><h3>Student Result Card PDF</h3></div>
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Select Student</label>
+              <select id="resCardStudentSel" class="form-control">${stuOpts || '<option value="">No students</option>'}</select>
+            </div>
+            <div class="form-group" style="display:flex;align-items:flex-end;">
+              <button type="button" id="resCardDownloadBtn" class="btn btn-primary">Download Result Card PDF</button>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><h3>${escapeHtml(L('group', 'Group'))} Rank List</h3></div>
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Select ${escapeHtml(gLabel)}</label>
+              <select id="resRankGroupSel" class="form-control">${gOpts || '<option value="">No groups</option>'}</select>
+            </div>
+            <div class="form-group">
+              <label>Exam (Optional)</label>
+              <select id="resRankExamSel" class="form-control"><option value="">All Exams</option></select>
+            </div>
+          </div>
+          <div id="resRankTableWrap" class="table-wrap" style="margin-top:12px;">
+            <div class="muted">Select a ${escapeHtml(gLabel.toLowerCase())} to view rank list</div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('resCardDownloadBtn')?.addEventListener('click', () => {
+        const sid = document.getElementById('resCardStudentSel')?.value;
+        if (!sid) return showFeedback('Select a student first', 'error');
+        window.open(`/api/results/report-card/${sid}/pdf`, '_blank');
+      });
+
+      const rankGrpSel = document.getElementById('resRankGroupSel');
+      const rankExamSel = document.getElementById('resRankExamSel');
+      const syncRankExamOpts = () => {
+        const gid = rankGrpSel?.value;
+        const matchingExams = exams.filter((ex) => String(ex.group_id) === String(gid));
+        if (rankExamSel) {
+          rankExamSel.innerHTML = `<option value="">All Exams</option>${matchingExams.map((ex) => `<option value="${ex.id}">${escapeHtml(ex.title)} (${escapeHtml(ex.exam_date)})</option>`).join('')}`;
         }
+      };
+
+      const loadInlineRankList = async () => {
+        const gid = rankGrpSel?.value;
+        const wrap = document.getElementById('resRankTableWrap');
+        if (!gid || !wrap) return;
+        const exId = rankExamSel?.value;
+        try {
+          const rRes = await apiRequest(`/api/results/rank-list/${gid}${exId ? `?exam_id=${encodeURIComponent(exId)}` : ''}`);
+          const items = rRes.items || [];
+          const rRows = items
+            .map(
+              (r) => `
+              <tr>
+                <td><strong>#${r.rank}</strong></td>
+                <td>${escapeHtml(r.student_name)}</td>
+                <td>${escapeHtml(r.roll_number)}</td>
+                <td>${r.totalObtained} / ${r.totalMax}</td>
+                <td><span class="badge badge-info">${escapeHtml(r.display)}</span></td>
+                <td><a class="btn btn-secondary btn-sm" href="/api/results/report-card/${r.student_id}/pdf" target="_blank">Result Card PDF</a></td>
+              </tr>`
+            )
+            .join('');
+          wrap.innerHTML = `<table><thead><tr><th>Rank</th><th>Student</th><th>${escapeHtml(L('rollLabel', 'Roll No'))}</th><th>Total</th><th>Result</th><th>Action</th></tr></thead><tbody>${rRows || '<tr><td colspan="6" class="empty-state">No students in this group.</td></tr>'}</tbody></table>`;
+        } catch (err) {
+          wrap.innerHTML = `<div class="muted">${escapeHtml(err.message)}</div>`;
+        }
+      };
+
+      if (groupsList.length > 0) {
+        syncRankExamOpts();
+        loadInlineRankList();
+      }
+      rankGrpSel?.addEventListener('change', () => {
+        syncRankExamOpts();
+        loadInlineRankList();
+      });
+      rankExamSel?.addEventListener('change', loadInlineRankList);
+    } else {
+      document.getElementById('viewContainer').innerHTML = `
+        <div class="card">
+          <div class="card-header">
+            <h3>My Result Summary${myTotalMax > 0 ? ` (${myTotalObt} / ${myTotalMax} | ${myPct}%)` : ''}</h3>
+            ${
+              studentIdForCard
+                ? `<a class="btn btn-primary btn-sm" href="/api/results/report-card/${studentIdForCard}/pdf" target="_blank">Download Result Card PDF</a>`
+                : ''
+            }
+          </div>
+          <div class="table-wrap"><table><thead><tr><th>Date</th><th>Exam</th><th>${escapeHtml(sLabel)}</th><th>Result</th></tr></thead><tbody>${mySummaryRows || '<tr><td colspan="4" class="empty-state">No exam results yet.</td></tr>'}</tbody></table></div>
+        </div>
+      `;
+    }
+  } else {
+    document.getElementById('viewContainer').innerHTML = `
+      ${createCard}
+      <div class="card">
+        <div class="card-header">
+          <h3>Exams</h3>
+          ${
+            !canManage && studentIdForCard
+              ? `<a class="btn btn-primary btn-sm" href="/api/results/report-card/${studentIdForCard}/pdf" target="_blank">Download Result Card PDF</a>`
+              : ''
+          }
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Date</th><th>Title</th><th>${escapeHtml(gLabel)}</th><th>${escapeHtml(sLabel)}</th><th>Max Marks</th>${canManage ? '<th>Action</th>' : '<th>My Marks</th>'}</tr></thead>
+            <tbody>${examRows || '<tr><td colspan="6" class="empty-state">No exams scheduled.</td></tr>'}</tbody>
+          </table>
+        </div>
       </div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Date</th><th>Title</th><th>${escapeHtml(gLabel)}</th><th>${escapeHtml(sLabel)}</th><th>Max Marks</th>${canManage ? '<th>Action</th>' : '<th>My Marks</th>'}</tr></thead>
-          <tbody>${examRows || '<tr><td colspan="6" class="empty-state">No exams scheduled.</td></tr>'}</tbody>
-        </table>
-      </div>
-    </div>
-  `;
+    `;
+  }
 
   if (canManage) {
     document.getElementById('createExamForm')?.addEventListener('submit', async (e) => {
@@ -3507,16 +3966,60 @@ async function renderResultsTab() {
   }
 }
 
+async function renderMySalaryTab() {
+  setHeader('My Salary', 'View your monthly salary records and download salary slips');
+  const res = await apiRequest('/api/salaries');
+  const items = res.items || [];
+  const rows = items
+    .map((s) => {
+      const reasonParts = [];
+      if ((s.absent_days || 0) > 0 && Number(s.deductions) > 0) {
+        reasonParts.push(`Absent on ${(s.absent_dates || []).join(', ')}`);
+      }
+      if (s.notes) reasonParts.push(s.notes);
+      const reasonHtml = reasonParts.length ? escapeHtml(reasonParts.join(' | ')) : '<span class="muted">None</span>';
+      return `
+      <tr>
+        <td><strong>${escapeHtml(s.month)}</strong></td>
+        <td>${s.absent_days || 0}</td>
+        <td>INR ${Number(s.base_salary).toLocaleString('en-IN')}</td>
+        <td>INR ${Number(s.bonus).toLocaleString('en-IN')}</td>
+        <td>INR ${Number(s.deductions).toLocaleString('en-IN')}</td>
+        <td><strong>INR ${Number(s.net_salary).toLocaleString('en-IN')}</strong></td>
+        <td>${reasonHtml}</td>
+        <td><span class="badge ${s.status === 'paid' ? 'badge-success' : 'badge-warn'}">${escapeHtml(s.status)}</span></td>
+        <td>${s.paid_date ? `${escapeHtml(s.paid_date)} (${escapeHtml(s.payment_method || '')})` : 'Pending'}</td>
+        <td><a class="btn btn-primary btn-sm" href="/api/salaries/${s.id}/slip/pdf" target="_blank">Slip PDF</a></td>
+      </tr>`;
+    })
+    .join('');
+
+  document.getElementById('viewContainer').innerHTML = `
+    <div class="card">
+      <div class="card-header"><h3>Monthly Salary History</h3></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Month</th><th>Absent Days</th><th>Base</th><th>Bonus</th><th>Deductions</th><th>Net Salary</th><th>Reason / Notes</th><th>Status</th><th>Paid On</th><th>Slip</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="10" class="empty-state">No salary records yet.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
 async function renderFeesTab() {
   const gLabel = L('group', 'Group');
   const canManage = hasPerm('fees:manage');
-  setHeader('Fees & Receipts', canManage ? 'Manage fee structures, discounts, payments & PDF receipts' : 'View your fee dues and download receipts');
+  const canSalary = hasPerm('salary:manage');
+  setHeader('Fees & Receipts', canManage ? 'Manage fee structures, discounts, payments, teacher salaries & PDF receipts' : 'View your fee dues and download receipts');
 
-  const [assignRes, defaultersRes, groupsRes, structRes] = await Promise.all([
+  const [assignRes, defaultersRes, groupsRes, structRes, salaryRes, tchSalListRes] = await Promise.all([
     apiRequest('/api/fees/assignments?limit=100'),
     canManage ? apiRequest('/api/fees/defaulters') : Promise.resolve({ items: [] }),
     canManage ? apiRequest('/api/groups?limit=100') : Promise.resolve({ items: [] }),
     canManage ? apiRequest('/api/fees/structures') : Promise.resolve({ items: [] }),
+    canSalary ? apiRequest('/api/salaries').catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+    canSalary ? apiRequest('/api/teacher-attendance/teachers').catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
   ]);
 
   const assignments = assignRes.items || [];
@@ -3598,6 +4101,32 @@ async function renderFeesTab() {
     .join('');
 
   const subTab = canManage ? state.feeSubTab || 'records' : 'records';
+  const salaries = salaryRes.items || [];
+  const salTeachers = tchSalListRes.items || [];
+  const curMonth = new Date().toISOString().slice(0, 7);
+  const salTeacherOpts = salTeachers.map((t) => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
+  const salRows = salaries
+    .map(
+      (s) => `
+      <tr>
+        <td><strong>${escapeHtml(s.month)}</strong></td>
+        <td>${escapeHtml(s.teacher?.name || '')}</td>
+        <td>${s.absent_days || 0}</td>
+        <td>INR ${Number(s.base_salary).toLocaleString('en-IN')}</td>
+        <td>INR ${Number(s.bonus).toLocaleString('en-IN')}</td>
+        <td>INR ${Number(s.deductions).toLocaleString('en-IN')}</td>
+        <td><strong>INR ${Number(s.net_salary).toLocaleString('en-IN')}</strong></td>
+        <td><span class="badge ${s.status === 'paid' ? 'badge-success' : 'badge-warn'}">${escapeHtml(s.status)}</span></td>
+        <td>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${s.status !== 'paid' ? `<button type="button" class="btn btn-primary btn-sm pay-sal-btn" data-id="${s.id}" data-name="${escapeHtml(s.teacher?.name || '')}" data-net="${s.net_salary}">Mark Paid</button>` : ''}
+            <a class="btn btn-secondary btn-sm" href="/api/salaries/${s.id}/slip/pdf" target="_blank">Slip PDF</a>
+          </div>
+        </td>
+      </tr>`
+    )
+    .join('');
+
   const subTabsBar = canManage
     ? `
       <div class="sub-tabs">
@@ -3605,6 +4134,7 @@ async function renderFeesTab() {
         <button type="button" class="sub-tab-btn ${subTab === 'assign' ? 'active' : ''}" data-fee-tab="assign">Assign Fee</button>
         <button type="button" class="sub-tab-btn ${subTab === 'structures' ? 'active' : ''}" data-fee-tab="structures">Fee Structures (${structures.length})</button>
         <button type="button" class="sub-tab-btn ${subTab === 'defaulters' ? 'active' : ''}" data-fee-tab="defaulters">Defaulters (${defaulters.length})</button>
+        ${canSalary ? `<button type="button" class="sub-tab-btn ${subTab === 'salary' ? 'active' : ''}" data-fee-tab="salary">Teacher Salary (${salaries.length})</button>` : ''}
       </div>`
     : '';
 
@@ -3679,6 +4209,40 @@ async function renderFeesTab() {
         </table>
       </div>
     </div>
+    ${
+      canSalary
+        ? `<div id="feeSalaryPane" style="display:${subTab === 'salary' ? 'block' : 'none'};">
+             <div class="card">
+               <div class="card-header"><h3>Set or Update Teacher Salary</h3></div>
+               <form id="upsertSalaryForm" class="form-grid">
+                 <div class="form-group"><label>Teacher</label><select id="salTeacherSel" name="teacher_id" class="form-control" required>${salTeacherOpts}</select></div>
+                 <div class="form-group"><label>Month</label><input id="salMonthInp" name="month" type="month" class="form-control" value="${curMonth}" required /></div>
+                 <div class="form-group"><label>Base Salary (INR)</label><input id="salBaseInp" name="base_salary" type="number" class="form-control" min="0" required /></div>
+                 <div class="form-group"><label>Bonus (INR)</label><input name="bonus" type="number" class="form-control" value="0" min="0" /></div>
+                 <div class="form-group">
+                   <label>Deductions (INR)</label>
+                   <div style="display:flex;gap:6px;align-items:center;">
+                     <input id="salDeductInp" name="deductions" type="number" class="form-control" value="0" min="0" />
+                     <button type="button" id="salCalcDeductBtn" class="btn btn-secondary btn-sm" style="white-space:nowrap;">Auto</button>
+                   </div>
+                   <div id="salDeductInfo" class="muted" style="font-size:12px;margin-top:4px;"></div>
+                 </div>
+                 <div class="form-group"><label>Notes</label><input name="notes" class="form-control" placeholder="Optional note" /></div>
+                 <div class="form-group" style="grid-column:1 / -1;"><button type="submit" class="btn btn-primary">Save Salary</button></div>
+               </form>
+             </div>
+             <div class="card">
+               <div class="card-header"><h3>Teacher Salary Records</h3></div>
+               <div class="table-wrap">
+                 <table>
+                   <thead><tr><th>Month</th><th>Teacher</th><th>Absent Days</th><th>Base</th><th>Bonus</th><th>Deductions</th><th>Net Salary</th><th>Status</th><th>Action</th></tr></thead>
+                   <tbody>${salRows || '<tr><td colspan="9" class="empty-state">No salary records yet.</td></tr>'}</tbody>
+                 </table>
+               </div>
+             </div>
+           </div>`
+        : ''
+    }
   `;
 
   document.querySelectorAll('[data-fee-tab]').forEach((btn) => {
@@ -3689,10 +4253,90 @@ async function renderFeesTab() {
       const pAsg = document.getElementById('feeAssignPane');
       const pStr = document.getElementById('feeStructuresPane');
       const pDef = document.getElementById('feeDefaultersPane');
+      const pSal = document.getElementById('feeSalaryPane');
       if (pRec) pRec.style.display = state.feeSubTab === 'records' ? 'block' : 'none';
       if (pAsg) pAsg.style.display = state.feeSubTab === 'assign' ? 'block' : 'none';
       if (pStr) pStr.style.display = state.feeSubTab === 'structures' ? 'block' : 'none';
       if (pDef) pDef.style.display = state.feeSubTab === 'defaulters' ? 'block' : 'none';
+      if (pSal) pSal.style.display = state.feeSubTab === 'salary' ? 'block' : 'none';
+    });
+  });
+
+  const calcSalDeduction = async (fillInput = true) => {
+    const tid = document.getElementById('salTeacherSel')?.value;
+    const month = document.getElementById('salMonthInp')?.value;
+    const base = document.getElementById('salBaseInp')?.value;
+    const infoEl = document.getElementById('salDeductInfo');
+    const dedEl = document.getElementById('salDeductInp');
+    if (!tid || !month || base === '' || Number(base) < 0) {
+      if (infoEl) infoEl.textContent = '';
+      return;
+    }
+    try {
+      const res = await apiRequest(`/api/salaries/calculate-deduction?teacher_id=${encodeURIComponent(tid)}&month=${encodeURIComponent(month)}&base_salary=${encodeURIComponent(base)}`);
+      if (fillInput && dedEl) dedEl.value = res.suggested_deduction;
+      if (infoEl) {
+        infoEl.textContent = `${res.absent_days} absent day(s) of ${res.working_days_in_month} working days (INR ${res.per_day}/day)`;
+      }
+    } catch {
+      if (infoEl) infoEl.textContent = '';
+    }
+  };
+  document.getElementById('salTeacherSel')?.addEventListener('change', () => calcSalDeduction(true));
+  document.getElementById('salMonthInp')?.addEventListener('change', () => calcSalDeduction(true));
+  document.getElementById('salBaseInp')?.addEventListener('input', () => calcSalDeduction(true));
+  document.getElementById('salCalcDeductBtn')?.addEventListener('click', () => calcSalDeduction(true));
+
+  document.getElementById('upsertSalaryForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const fd = Object.fromEntries(new FormData(e.target).entries());
+      const res = await apiRequest('/api/salaries', { method: 'POST', body: JSON.stringify(fd) });
+      showFeedback(res.message);
+      loadActiveTab();
+    } catch (err) {
+      showFeedback(err.message, 'error');
+    }
+  });
+
+  document.querySelectorAll('.pay-sal-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const today = new Date().toISOString().slice(0, 10);
+      openModal(
+        `Pay Salary | ${btn.dataset.name}`,
+        `<form id="paySalaryForm" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="muted">Net Amount INR ${Number(btn.dataset.net).toLocaleString('en-IN')}</div>
+          <div class="form-group"><label>Payment Date</label><input name="paid_date" type="date" class="form-control" value="${today}" required /></div>
+          <div class="form-group"><label>Method</label>
+            <select name="payment_method" class="form-control">
+              <option value="bank_transfer">Bank Transfer</option>
+              <option value="upi">UPI</option>
+              <option value="cash">Cash</option>
+              <option value="cheque">Cheque</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Reference No</label><input name="reference_no" class="form-control" placeholder="Transaction or reference ID" /></div>
+          <div class="modal-actions">
+            <button type="button" id="cancelPaySal" class="btn btn-secondary">Cancel</button>
+            <button type="submit" class="btn btn-primary">Confirm Payment</button>
+          </div>
+        </form>`
+      );
+      document.getElementById('cancelPaySal')?.addEventListener('click', closeModal);
+      document.getElementById('paySalaryForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          const res = await apiRequest(`/api/salaries/${btn.dataset.id}/pay`, {
+            method: 'PUT',
+            body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())),
+          });
+          showFeedback(res.message);
+          closeModal();
+          loadActiveTab();
+        } catch (err) {
+          showFeedback(err.message, 'error');
+        }
+      });
     });
   });
 
@@ -3793,7 +4437,7 @@ async function renderFeesTab() {
   }
 }
 
-async function renderCertificatesTab() {
+async function renderCertificatesTab(subMode = 'issue') {
   const canTemplate = hasPerm('certificates:template_manage');
   const canApprove = hasPerm('certificates:approve');
   const canRequest = hasPerm('certificates:request');
@@ -3923,16 +4567,22 @@ async function renderCertificatesTab() {
     })
     .join('');
 
+  const certSubTab = canTemplate && subMode === 'templates' ? 'templates' : 'issue';
+
   document.getElementById('viewContainer').innerHTML = `
-    ${tplCard}
-    ${issueCard}
-    <div class="card">
-      <div class="card-header"><h3>Issued &amp; Requested Certificates</h3></div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Cert ID</th><th>Recipient</th><th>Course / Title</th><th>Date</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="6" class="empty-state">No certificates yet.</td></tr>'}</tbody>
-        </table>
+    <div id="certTemplatesPane" style="display:${canTemplate && certSubTab === 'templates' ? 'block' : 'none'};">
+      ${tplCard}
+    </div>
+    <div id="certIssuePane" style="display:${!canTemplate || certSubTab === 'issue' ? 'block' : 'none'};">
+      ${issueCard}
+      <div class="card">
+        <div class="card-header"><h3>Issued &amp; Requested Certificates</h3></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Cert ID</th><th>Recipient</th><th>Title</th><th>Date</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="6" class="empty-state">No certificates yet.</td></tr>'}</tbody>
+          </table>
+        </div>
       </div>
     </div>
   `;
@@ -3982,6 +4632,7 @@ async function renderCertificatesTab() {
 
     const syncCertMarkers = () => {
       const box = document.getElementById('certPreviewBox');
+      if (box) box._syncMarkers = syncCertMarkers;
       const scale = (box?.clientWidth || 720) / 842;
 
       Object.entries(fieldMap).forEach(([key, cfg]) => {
@@ -4671,7 +5322,7 @@ async function renderCalendarTab() {
     allItems.push({
       date: ptm.slot_date,
       kind: 'event',
-      title: `PTM | ${ptm.title} (${ptm.start_time})`,
+      title: `${ptm.slot_type === 'ptm' ? 'PTM' : 'Doubt'} | ${ptm.title} (${ptm.start_time})`,
       meta: `${ptm.teacher?.name || 'Teacher'} | ${ptm.status === 'booked' ? (ptm.bookedStudent?.user?.name || 'Booked') : 'Open Slot'}`,
     });
   });
@@ -4705,10 +5356,10 @@ async function renderCalendarTab() {
       <div class="card" style="margin-bottom:0;">
         <div class="card-header">
           <h3 id="calMonthTitle"></h3>
-          <div style="display:flex;gap:6px;align-items:center;">
-            <button type="button" id="calPrevMonth" class="btn btn-secondary btn-sm">&lt;</button>
-            <button type="button" id="calTodayBtn" class="btn btn-secondary btn-sm">Today</button>
-            <button type="button" id="calNextMonth" class="btn btn-secondary btn-sm">&gt;</button>
+          <div style="display:inline-flex;align-items:center;gap:6px;">
+            <button type="button" id="calPrevMonth" class="cal-top-arrow" aria-label="Previous month"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
+            <button type="button" id="calTodayBtn" class="card-text-link primary" style="padding:0 6px;">Today</button>
+            <button type="button" id="calNextMonth" class="cal-top-arrow" aria-label="Next month"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button>
           </div>
         </div>
         <div class="cal-board-weekdays"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
@@ -4719,7 +5370,7 @@ async function renderCalendarTab() {
         <div class="card">
           <div class="card-header">
             <h3 id="calDayTitle">Selected Day</h3>
-            ${canToggleHoliday ? `<button type="button" id="calToggleHolidayBtn" class="btn btn-secondary btn-sm">Mark Holiday</button>` : ''}
+            ${canToggleHoliday ? `<button type="button" id="calToggleHolidayBtn" class="card-text-link primary">Mark Holiday</button>` : ''}
           </div>
           <div id="calDayAgenda"></div>
         </div>
@@ -4732,6 +5383,17 @@ async function renderCalendarTab() {
   `;
 
   const getFilteredItems = () => (activeFilter === 'all' ? allItems : allItems.filter((it) => it.kind === activeFilter));
+  const shortPill = (it) => {
+    if (it.kind === 'holiday') return 'Holiday';
+    if (it.kind === 'exam') return 'Exam';
+    if (it.kind === 'assignment') return 'Task';
+    if (it.kind === 'quiz') return 'Quiz';
+    if (it.kind === 'fee') return 'Fee Due';
+    if (String(it.title || '').startsWith('Leave |')) return 'Leave';
+    if (String(it.title || '').startsWith('PTM |')) return 'PTM';
+    if (String(it.title || '').startsWith('Doubt |')) return 'Doubt';
+    return 'Event';
+  };
 
   const renderBoard = () => {
     const titleEl = document.getElementById('calMonthTitle');
@@ -4777,7 +5439,7 @@ async function renderCalendarTab() {
 
         const pills = dayItems
           .slice(0, 2)
-          .map((it) => `<span class="cal-pill ${it.kind}">${escapeHtml(it.title)}</span>`)
+          .map((it) => `<span class="cal-pill ${it.kind}" title="${escapeHtml(it.title)}">${shortPill(it)}</span>`)
           .join('');
         const more = dayItems.length > 2 ? `<span style="font-size:10px;color:var(--muted);font-weight:600;">+${dayItems.length - 2} more</span>` : '';
 
@@ -4825,15 +5487,15 @@ async function renderCalendarTab() {
               <div style="font-size:13.5px;font-weight:700;color:var(--text);">${escapeHtml(it.title)}</div>
               <div style="font-size:12px;color:var(--muted);margin-top:2px;">${escapeHtml(it.meta)}</div>
             </div>
-            ${it.kind === 'event' && it.canDelete ? `<button type="button" class="btn btn-danger btn-sm del-cal-ev-btn" data-id="${it.id}">Delete</button>` : ''}
+            ${it.kind === 'event' && it.canDelete ? `<button type="button" class="card-text-link del-cal-ev-btn" style="color:var(--danger-text);" data-id="${it.id}">Delete</button>` : ''}
           </div>`
           )
           .join('')
       : '<div style="font-size:13px;color:var(--muted);padding:6px 0;">No events or deadlines on this date.</div>';
 
     const classesHtml = dayClasses.length
-      ? `<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
-           <div style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:8px;">Scheduled Classes (${dayName})</div>
+      ? `<div style="margin:12px -22px 0;padding:14px 22px 0;border-top:1px solid var(--border);">
+           <div style="font-size:12px;font-weight:500;color:var(--muted);margin-bottom:8px;">Scheduled Classes (${dayName})</div>
            ${dayClasses
              .map(
                (c) => `
@@ -4846,7 +5508,7 @@ async function renderCalendarTab() {
          </div>`
       : '';
 
-    agendaEl.innerHTML = `${eventsHtml}${classesHtml}`;
+    agendaEl.innerHTML = `<div class="cal-agenda-list">${eventsHtml}</div>${classesHtml}`;
 
     agendaEl.querySelectorAll('.del-cal-ev-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -4882,7 +5544,7 @@ async function renderCalendarTab() {
               <div style="font-size:13px;font-weight:700;color:var(--text);">${escapeHtml(it.title)}</div>
               <div style="font-size:12px;color:var(--muted);">${escapeHtml(it.date)} | ${escapeHtml(it.meta)}</div>
             </div>
-            <span class="cal-pill ${it.kind}">${escapeHtml(it.kind)}</span>
+            <span class="cal-pill ${it.kind}" style="flex-shrink:0;">${shortPill(it)}</span>
           </div>`
           )
           .join('')
@@ -4969,7 +5631,7 @@ async function renderCalendarTab() {
         <div class="form-group" style="grid-column:1 / -1;"><label>Description (optional)</label><input name="description" class="form-control" placeholder="Details or venue" /></div>
         <div class="form-group" style="grid-column:1 / -1;">
           <div class="modal-actions">
-            <button type="button" id="cancelCalEv" class="btn btn-secondary">Cancel</button>
+            <button type="button" id="cancelCalEv" class="btn btn-accent">Cancel</button>
             <button type="submit" class="btn btn-primary">Save Event</button>
           </div>
         </div>
@@ -4993,27 +5655,112 @@ async function renderCalendarTab() {
   });
 }
 
+function prependSubTabs(tabs, activeId, stateKey) {
+  if (!tabs || tabs.length <= 1) return;
+  const container = document.getElementById('viewContainer');
+  if (!container) return;
+  const bar = document.createElement('div');
+  bar.className = 'sub-tabs';
+  bar.innerHTML = tabs
+    .map((t) => `<button type="button" class="sub-tab-btn ${t.id === activeId ? 'active' : ''}" data-sub-tab="${t.id}">${escapeHtml(t.label)}</button>`)
+    .join('');
+  container.prepend(bar);
+  bar.querySelectorAll('[data-sub-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state[stateKey] = btn.dataset.subTab;
+      loadActiveTab();
+    });
+  });
+}
+
 async function loadActiveTab() {
   try {
-    if (state.activeTab === 'overview') await renderOverview();
-    else if (state.activeTab === 'groups') await renderGroupsTab();
-    else if (state.activeTab === 'students') await renderStudentsTab();
-    else if (state.activeTab === 'users') await renderUsersTab();
-    else if (state.activeTab === 'timetable') await renderTimetableTab();
-    else if (state.activeTab === 'syllabus') await renderSyllabusTab();
-    else if (state.activeTab === 'ptm') await renderPtmTab();
-    else if (state.activeTab === 'calendar') await renderCalendarTab();
-    else if (state.activeTab === 'attendance') await renderAttendanceTab();
-    else if (state.activeTab === 'notices') await renderNoticesTab();
-    else if (state.activeTab === 'assignments') await renderAssignmentsTab();
-    else if (state.activeTab === 'quizzes') await renderQuizzesTab();
-    else if (state.activeTab === 'results') await renderResultsTab();
-    else if (state.activeTab === 'fees') await renderFeesTab();
-    else if (state.activeTab === 'certificates') await renderCertificatesTab();
-    else if (state.activeTab === 'documents') await renderDocumentsTab();
-    else if (state.activeTab === 'reports') await renderReportsTab();
-    else if (state.activeTab === 'account') await renderAccount();
-    else if (state.activeTab === 'settings') await renderSettings();
+    if (state.activeTab === 'overview') {
+      await renderOverview();
+    } else if (state.activeTab === 'people' || state.activeTab === 'students' || state.activeTab === 'users' || state.activeTab === 'teachers' || state.activeTab === 'admins') {
+      const subTabs = [];
+      if (hasPerm('users:read') || hasPerm('users:read_assigned')) subTabs.push({ id: 'students', label: 'Students' });
+      if (hasPerm('users:manage')) {
+        subTabs.push({ id: 'teachers', label: 'Teachers' });
+        subTabs.push({ id: 'admins', label: 'Admins' });
+      }
+      const activeSub = subTabs.some((t) => t.id === state.peopleSubTab) ? state.peopleSubTab : subTabs[0]?.id;
+      if (activeSub === 'teachers') await renderUsersTab('teacher');
+      else if (activeSub === 'admins') await renderUsersTab('admin');
+      else await renderStudentsTab();
+      prependSubTabs(subTabs, activeSub, 'peopleSubTab');
+    } else if (state.activeTab === 'academics' || state.activeTab === 'groups' || state.activeTab === 'subjects' || state.activeTab === 'timetable' || state.activeTab === 'syllabus') {
+      const subTabs = [];
+      if (hasPerm('groups:read')) {
+        subTabs.push({ id: 'groups', label: L('groupPlural', 'Groups') });
+        subTabs.push({ id: 'subjects', label: L('subjectPlural', 'Subjects') });
+      }
+      if (hasPerm('timetable:read')) subTabs.push({ id: 'timetable', label: 'Timetable' });
+      if (hasPerm('syllabus:read')) subTabs.push({ id: 'syllabus', label: 'Syllabus' });
+      const activeSub = subTabs.some((t) => t.id === state.academicsSubTab) ? state.academicsSubTab : subTabs[0]?.id;
+      if (activeSub === 'subjects') await renderGroupsTab('subjects');
+      else if (activeSub === 'timetable') await renderTimetableTab();
+      else if (activeSub === 'syllabus') await renderSyllabusTab();
+      else await renderGroupsTab('groups');
+      prependSubTabs(subTabs, activeSub, 'academicsSubTab');
+    } else if (state.activeTab === 'calendar') {
+      await renderCalendarTab();
+    } else if (state.activeTab === 'slots' || state.activeTab === 'ptm' || state.activeTab === 'doubt') {
+      const subTabs = [
+        { id: 'ptm', label: 'PTM (Parents)' },
+        { id: 'doubt', label: 'Doubt Slots (Students)' },
+      ];
+      const activeSub = subTabs.some((t) => t.id === state.slotsSubTab) ? state.slotsSubTab : 'ptm';
+      await renderPtmTab(activeSub);
+      prependSubTabs(subTabs, activeSub, 'slotsSubTab');
+    } else if (state.activeTab === 'attendance') {
+      await renderAttendanceTab();
+    } else if (state.activeTab === 'tasks' || state.activeTab === 'assignments' || state.activeTab === 'quizzes') {
+      const subTabs = [];
+      if (isModuleOn('assignments') && (hasPerm('assignments:manage') || hasPerm('assignments:submit'))) subTabs.push({ id: 'assignments', label: 'Assignments' });
+      if (isModuleOn('quizzes') && (hasPerm('quizzes:manage') || hasPerm('quizzes:attempt'))) subTabs.push({ id: 'quizzes', label: 'Quizzes' });
+      const activeSub = subTabs.some((t) => t.id === state.tasksSubTab) ? state.tasksSubTab : subTabs[0]?.id;
+      if (activeSub === 'quizzes') await renderQuizzesTab();
+      else await renderAssignmentsTab();
+      prependSubTabs(subTabs, activeSub, 'tasksSubTab');
+    } else if (state.activeTab === 'results' || state.activeTab === 'exams') {
+      const subTabs = [
+        { id: 'exams', label: 'Exams' },
+        { id: 'results', label: 'Results & Ranks' },
+      ];
+      const activeSub = subTabs.some((t) => t.id === state.resultsSubTab) ? state.resultsSubTab : 'exams';
+      await renderResultsTab(activeSub);
+      prependSubTabs(subTabs, activeSub, 'resultsSubTab');
+    } else if (state.activeTab === 'communication' || state.activeTab === 'notices' || state.activeTab === 'documents' || state.activeTab === 'certificates') {
+      const subTabs = [];
+      if (isModuleOn('notices') && hasPerm('notices:read')) subTabs.push({ id: 'notices', label: 'Notices' });
+      if (isModuleOn('documents') && hasPerm('documents:read')) subTabs.push({ id: 'documents', label: 'Study Documents' });
+      if (isModuleOn('certificates') && (hasPerm('certificates:approve') || hasPerm('certificates:request') || hasPerm('certificates:read_own'))) {
+        subTabs.push({ id: 'certificates', label: 'Certificates' });
+      }
+      if (isModuleOn('certificates') && hasPerm('certificates:template_manage')) {
+        subTabs.push({ id: 'cert_templates', label: 'Cert Templates' });
+      }
+      const activeSub = subTabs.some((t) => t.id === state.communicationSubTab) ? state.communicationSubTab : subTabs[0]?.id;
+      if (activeSub === 'documents') await renderDocumentsTab();
+      else if (activeSub === 'certificates') await renderCertificatesTab('issue');
+      else if (activeSub === 'cert_templates') await renderCertificatesTab('templates');
+      else await renderNoticesTab();
+      prependSubTabs(subTabs, activeSub, 'communicationSubTab');
+    } else if (state.activeTab === 'fees') {
+      await renderFeesTab();
+    } else if (state.activeTab === 'salary') {
+      await renderMySalaryTab();
+    } else if (state.activeTab === 'reports') {
+      await renderReportsTab();
+    } else if (state.activeTab === 'account' || state.activeTab === 'settings') {
+      const subTabs = [{ id: 'account', label: 'My Account' }];
+      if (hasPerm('settings:write')) subTabs.push({ id: 'settings', label: 'Institute Settings' });
+      const activeSub = subTabs.some((t) => t.id === state.accountSubTab) ? state.accountSubTab : subTabs[0]?.id;
+      if (activeSub === 'settings') await renderSettings();
+      else await renderAccount();
+      prependSubTabs(subTabs, activeSub, 'accountSubTab');
+    }
     const container = document.getElementById('viewContainer');
     enhanceSelects(container);
     enhanceFileInputs(container);
@@ -5087,5 +5834,29 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('closeAppModal')?.addEventListener('click', closeModal);
   document.getElementById('appModal')?.addEventListener('click', (e) => {
     if (e.target.id === 'appModal') closeModal();
+  });
+
+  document.addEventListener('click', (e) => {
+    const toggleBtn = e.target.closest('.row-action-toggle');
+    if (toggleBtn) {
+      e.stopPropagation();
+      const wrap = toggleBtn.closest('.row-action-wrap');
+      const menu = wrap?.querySelector('.row-action-menu');
+      const wasOpen = menu?.classList.contains('open');
+      document.querySelectorAll('.row-action-menu.open').forEach((m) => m.classList.remove('open'));
+      if (menu && !wasOpen) {
+        menu.classList.add('open');
+        const rect = toggleBtn.getBoundingClientRect();
+        const menuRect = menu.getBoundingClientRect();
+        const top = rect.bottom + 6 + menuRect.height > window.innerHeight ? Math.max(8, rect.top - menuRect.height - 6) : rect.bottom + 6;
+        const left = Math.max(8, Math.min(window.innerWidth - menuRect.width - 8, rect.right - menuRect.width));
+        menu.style.top = `${top}px`;
+        menu.style.left = `${left}px`;
+      }
+      return;
+    }
+    if (!e.target.closest('.row-action-menu') || e.target.closest('.row-action-item')) {
+      document.querySelectorAll('.row-action-menu.open').forEach((m) => m.classList.remove('open'));
+    }
   });
 });

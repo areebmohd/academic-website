@@ -28,6 +28,8 @@ const calendarRoutes = require('./routes/calendar');
 const leavesRoutes = require('./routes/leaves');
 const syllabusRoutes = require('./routes/syllabus');
 const ptmRoutes = require('./routes/ptm');
+const teacherAttendanceRoutes = require('./routes/teacherAttendance');
+const salariesRoutes = require('./routes/salaries');
 const { Certificate } = require('./db/models');
 const { getEffectiveConfig } = require('./config/instituteConfig');
 
@@ -86,6 +88,8 @@ function createApp() {
   app.use('/api/leaves', leavesRoutes);
   app.use('/api/syllabus', syllabusRoutes);
   app.use('/api/ptm', ptmRoutes);
+  app.use('/api/teacher-attendance', teacherAttendanceRoutes);
+  app.use('/api/salaries', salariesRoutes);
 
   // Public QR verification page (/verify/:certId) — no private data exposed
   app.get('/verify/:certId', async (req, res) => {

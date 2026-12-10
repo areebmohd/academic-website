@@ -31,7 +31,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           heroLogoEl.style.background = 'transparent';
           heroLogoEl.style.overflow = 'hidden';
         } else {
-          heroLogoEl.textContent = cfg.shortCode || 'MI';
+          const rawCode = String(cfg.shortCode || cfg.instituteName || 'MI').replace(/[^a-zA-Z0-9]/g, '') || 'MI';
+          heroLogoEl.textContent = rawCode.slice(0, 2).padEnd(2, rawCode[0] || 'I').toUpperCase();
         }
       }
       document.getElementById('heroSchoolName').textContent = cfg.instituteName;

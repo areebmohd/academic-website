@@ -22,6 +22,7 @@ const createSchema = z.object({
   slot_date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'),
   start_time: z.string().trim().min(2).max(24),
   end_time: z.string().trim().min(2).max(24),
+  slot_type: z.enum(['ptm', 'doubt']).optional().default('doubt'),
   title: z.string().trim().min(2).max(160),
   group_id: z.coerce.number().int().positive().nullable().optional(),
   teacher_id: z.coerce.number().int().positive().optional(),
@@ -47,6 +48,9 @@ router.get('/', requireAuth, requirePermission('ptm:read'), async (req, res, nex
     const teacher = !admin && hasPermission(req.authUser.roles, 'ptm:manage');
 
     const where = {};
+    if (req.query.slot_type && ['ptm', 'doubt'].includes(String(req.query.slot_type))) {
+      where.slot_type = String(req.query.slot_type);
+    }
     if (teacher) {
       where.teacher_id = req.authUser.id;
     } else if (!admin) {
@@ -115,6 +119,7 @@ router.post('/', requireAuth, requirePermission('ptm:manage'), validateBody(crea
       slot_date: data.slot_date,
       start_time: data.start_time,
       end_time: data.end_time,
+      slot_type: data.slot_type,
       title: data.title,
       meeting_mode: data.meeting_mode,
       meeting_link: data.meeting_link || null,

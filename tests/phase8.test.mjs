@@ -303,4 +303,83 @@ describe('Phase 8: Leave Requests, Syllabus, PTM Slots & Bulk Promotion', () => 
     const oldGroup = await Group.findByPk(group9Id);
     expect(oldGroup.is_archived).toBe(true);
   });
+
+  it('marks teacher attendance, enforces RBAC, and computes teacher attendance report', async () => {
+    const stuForbidden = await s1Agent.get('/api/teacher-attendance');
+    expect(stuForbidden.status).toBe(403);
+
+    const mark1 = await adminAgent
+      .post('/api/teacher-attendance/bulk')
+      .set('X-CSRF-Token', adminCsrf)
+      .send({
+        date: '2026-12-09',
+        records: [{ teacher_id: teacherId, status: 'present', remarks: 'On time' }],
+      });
+    expect(mark1.status).toBe(200);
+
+    const mark2 = await adminAgent
+      .post('/api/teacher-attendance/bulk')
+      .set('X-CSRF-Token', adminCsrf)
+      .send({
+        date: '2026-12-10',
+        records: [{ teacher_id: teacherId, status: 'absent', remarks: 'Personal leave' }],
+      });
+    expect(mark2.status).toBe(200);
+
+    const tchForbiddenMark = await teacherAgent
+      .post('/api/teacher-attendance/bulk')
+      .set('X-CSRF-Token', teacherCsrf)
+      .send({
+        date: '2026-12-11',
+        records: [{ teacher_id: teacherId, status: 'present' }],
+      });
+    expect(tchForbiddenMark.status).toBe(403);
+
+    const tchRep = await teacherAgent.get('/api/teacher-attendance/report');
+    expect(tchRep.status).toBe(200);
+    expect(tchRep.body.items.length).toBe(1);
+    expect(tchRep.body.items[0].percentage).toBe(50);
+  });
+
+  it('manages teacher salary, links absent days, marks paid, and generates salary slip PDF', async () => {
+    const stuForbidden = await s1Agent.get('/api/salaries');
+    expect(stuForbidden.status).toBe(403);
+
+    const calcRes = await adminAgent.get(`/api/salaries/calculate-deduction?teacher_id=${teacherId}&month=2026-12&base_salary=26000`);
+    expect(calcRes.status).toBe(200);
+    expect(calcRes.body.absent_days).toBe(1);
+    expect(calcRes.body.working_days_in_month).toBeGreaterThan(20);
+    expect(calcRes.body.suggested_deduction).toBe(Math.round((26000 / calcRes.body.working_days_in_month) * 1));
+
+    const createSal = await adminAgent
+      .post('/api/salaries')
+      .set('X-CSRF-Token', adminCsrf)
+      .send({
+        teacher_id: teacherId,
+        month: '2026-12',
+        base_salary: 40000,
+        bonus: 2000,
+        deductions: 1000,
+        notes: 'December payroll',
+      });
+    expect(createSal.status).toBe(201);
+    expect(createSal.body.item.net_salary).toBe(41000);
+    const salId = createSal.body.item.id;
+
+    const payRes = await adminAgent
+      .put(`/api/salaries/${salId}/pay`)
+      .set('X-CSRF-Token', adminCsrf)
+      .send({ paid_date: '2026-12-10', payment_method: 'bank_transfer', reference_no: 'TXN9988' });
+    expect(payRes.status).toBe(200);
+    expect(payRes.body.item.status).toBe('paid');
+
+    const tchList = await teacherAgent.get('/api/salaries');
+    expect(tchList.status).toBe(200);
+    expect(tchList.body.items.length).toBe(1);
+    expect(tchList.body.items[0].absent_days).toBe(1);
+
+    const slipPdf = await teacherAgent.get(`/api/salaries/${salId}/slip/pdf`);
+    expect(slipPdf.status).toBe(200);
+    expect(slipPdf.headers['content-type']).toContain('application/pdf');
+  });
 });

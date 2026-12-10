@@ -346,12 +346,23 @@ router.get('/rank-list/:groupId', requireAuth, async (req, res, next) => {
     }
 
     const groupId = Number(req.params.groupId);
+    if (!isAdmin) {
+      const gIds = await getTeacherAssignedGroupIds(req.authUser.id);
+      if (!gIds.includes(groupId)) {
+        return sendError(res, 403, 'FORBIDDEN', 'Not assigned to this group');
+      }
+    }
+
     const enrollments = await Enrollment.findAll({
       where: { group_id: groupId, status: 'active' },
       include: [{ model: Student, as: 'student', include: [{ model: User, as: 'user', attributes: ['id', 'name'] }] }],
     });
 
-    const exams = await Exam.findAll({ where: { group_id: groupId }, include: [{ model: Mark, as: 'marks' }] });
+    const examWhere = { group_id: groupId };
+    if (req.query.exam_id) {
+      examWhere.id = Number.parseInt(req.query.exam_id, 10);
+    }
+    const exams = await Exam.findAll({ where: examWhere, include: [{ model: Mark, as: 'marks' }] });
     const cfg = await getEffectiveConfig();
 
     const rawEntries = enrollments.map((enr) => {
@@ -359,9 +370,11 @@ router.get('/rank-list/:groupId', requireAuth, async (req, res, next) => {
       let totalMax = 0;
       for (const ex of exams) {
         const m = (ex.marks || []).find((mk) => mk.student_id === enr.student_id);
-        if (m && m.appeared && m.marks_obtained !== null) {
-          totalObtained += Number(m.marks_obtained);
+        if (m) {
           totalMax += Number(ex.max_marks);
+          if (m.appeared && m.marks_obtained !== null) {
+            totalObtained += Number(m.marks_obtained);
+          }
         }
       }
       const metrics = computeGradeMetrics(totalObtained, totalMax, cfg.grading);
