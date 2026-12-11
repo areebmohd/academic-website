@@ -2603,8 +2603,10 @@ async function renderSyllabusTab() {
       <tr>
         <td><strong>Unit ${t.unit_order}</strong></td>
         <td>
-          <div><strong>${escapeHtml(t.title)}</strong></div>
-          ${t.description ? `<div class="muted" style="font-size:12px;">${escapeHtml(t.description)}</div>` : ''}
+          <div class="syllabus-topic-content">
+            <div class="syllabus-topic-title"><strong>${escapeHtml(t.title)}</strong></div>
+            ${t.description ? `<div class="syllabus-topic-description muted">${escapeHtml(t.description)}</div>` : ''}
+          </div>
         </td>
         <td>${t.group ? `${escapeHtml(t.group.name)} ${t.group.section ? `(${escapeHtml(t.group.section)})` : ''}` : ''}</td>
         <td>${t.subject ? escapeHtml(t.subject.name) : ''}</td>
@@ -4059,12 +4061,12 @@ async function renderResultsTab(subMode = 'exams') {
             .map(
               (r) => `
               <tr>
-                <td><strong>#${r.rank}</strong></td>
-                <td>${escapeHtml(r.student_name)}</td>
-                <td>${escapeHtml(r.roll_number)}</td>
-                <td>${r.totalObtained} / ${r.totalMax}</td>
-                <td><span class="badge badge-info">${escapeHtml(r.display)}</span></td>
-                <td><a class="card-text-link primary" href="/api/results/report-card/${r.student_id}/pdf" target="_blank">Result Card PDF</a></td>
+                <td data-label="Rank"><strong>#${r.rank}</strong></td>
+                <td data-label="Student">${escapeHtml(r.student_name)}</td>
+                <td data-label="${escapeHtml(L('rollLabel', 'Roll No'))}">${escapeHtml(r.roll_number)}</td>
+                <td data-label="Total">${r.totalObtained} / ${r.totalMax}</td>
+                <td data-label="Result"><span class="badge badge-info">${escapeHtml(r.display)}</span></td>
+                <td data-label="Action"><a class="card-text-link primary" href="/api/results/report-card/${r.student_id}/pdf" target="_blank">Result Card PDF</a></td>
               </tr>`
             )
             .join('');
@@ -4472,7 +4474,7 @@ async function renderFeesTab() {
         ? `<div id="feeSalaryPane" style="display:${subTab === 'salary' ? 'block' : 'none'};">
              <div class="card">
                <div class="card-header"><h3>Set or Update Teacher Salary</h3></div>
-               <form id="upsertSalaryForm" class="form-grid" style="align-items:start;">
+               <form id="upsertSalaryForm" class="form-grid salary-form-grid" style="align-items:start;">
                  <div class="form-group"><label>Teacher</label><select id="salTeacherSel" name="teacher_id" class="form-control" required>${salTeacherOpts}</select></div>
                  <div class="form-group"><label>Month</label><input id="salMonthInp" name="month" type="month" class="form-control" value="${curMonth}" required /></div>
                  <div class="form-group"><label>Base Salary (INR)</label><input id="salBaseInp" name="base_salary" type="number" class="form-control" value="30000" min="0" required /></div>
@@ -5803,8 +5805,10 @@ async function renderCalendarTab() {
             <button type="button" id="calNextMonth" class="cal-top-arrow" aria-label="Next month"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button>
           </div>
         </div>
-        <div class="cal-board-weekdays"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
-        <div id="calBoardGrid" class="cal-board-grid"></div>
+        <div class="cal-board-scroll">
+          <div class="cal-board-weekdays"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+          <div id="calBoardGrid" class="cal-board-grid"></div>
+        </div>
       </div>
 
       <div>
@@ -5883,11 +5887,12 @@ async function renderCalendarTab() {
           .map((it) => `<span class="cal-pill ${it.kind}" title="${escapeHtml(it.title)}">${shortPill(it)}</span>`)
           .join('');
         const more = dayItems.length > 2 ? `<span class="cal-more" style="font-size:10px;color:var(--muted);font-weight:600;">+${dayItems.length - 2} more</span>` : '';
+        const mobileMore = dayItems.length > 1 ? `<span class="cal-more-mobile">+${dayItems.length - 1} more</span>` : '';
 
         return `
           <button type="button" class="${cls.join(' ')}" data-cell-iso="${c.iso}">
             <span class="cal-cell-num">${c.day}</span>
-            <div class="cal-cell-pills">${pills}${more}</div>
+            <div class="cal-cell-pills">${pills}${more}${mobileMore}</div>
           </button>`;
       })
       .join('');
