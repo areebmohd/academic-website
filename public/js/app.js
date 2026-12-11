@@ -63,27 +63,46 @@ async function refreshNotifications() {
 
     const items = res.items || [];
     popEl.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <strong style="font-size:13.5px;">Notices</strong>
-        <button type="button" id="popViewAllNotices" class="btn btn-secondary btn-sm">View All</button>
+      <div class="notif-pop-header">
+        <strong>Notices</strong>
+        <button type="button" id="popViewAllNotices" class="card-text-link primary">View All</button>
       </div>
-      ${
-        items.length
-          ? items
-              .map(
-                (n) => `
-              <div style="padding:8px 10px;border-radius:8px;background:${n.is_read ? '#f8fafc' : '#eff6ff'};margin-bottom:6px;border:1px solid var(--border);">
-                <div style="font-size:13px;font-weight:600;color:var(--text);">${escapeHtml(n.title)}</div>
-                <div style="font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(n.message)}</div>
-              </div>`
-              )
-              .join('')
-          : '<div style="font-size:13px;color:var(--muted);padding:10px 0;">No notices yet.</div>'
-      }
+      <div class="notif-pop-list">
+        ${
+          items.length
+            ? items
+                .map(
+                  (n) => `
+                <button type="button" class="notif-pop-item ${n.is_read ? '' : 'unread'}" data-nid="${n.id}">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:3px;">
+                    <span style="font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(n.title)}</span>
+                    <span style="font-size:11px;color:var(--muted);flex-shrink:0;">${escapeHtml(String(n.createdAt || n.created_at || '').slice(0, 10))}</span>
+                  </div>
+                  <div style="font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(n.message)}</div>
+                </button>`
+                )
+                .join('')
+            : '<div style="font-size:13px;color:var(--muted);padding:12px 4px;text-align:center;">No notices yet.</div>'
+        }
+      </div>
     `;
     document.getElementById('popViewAllNotices')?.addEventListener('click', () => {
       popEl.classList.remove('show');
       navigateToTab('notices');
+    });
+    popEl.querySelectorAll('.notif-pop-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const n = items.find((x) => String(x.id) === String(btn.dataset.nid));
+        if (!n) return;
+        popEl.classList.remove('show');
+        openInfoModal('Notice Details', [
+          { label: 'Title', value: n.title },
+          { label: 'Audience', value: n.targetGroup ? n.targetGroup.name : n.target_type },
+          { label: 'Author', value: n.author?.name || 'Staff' },
+          { label: 'Date', value: String(n.createdAt || n.created_at || '').slice(0, 10) },
+          { label: 'Message', value: n.message },
+        ]);
+      });
     });
   } catch {
     // Ignore bell fetch failure
@@ -168,12 +187,29 @@ function closeModal() {
 }
 
 function openInfoModal(title, fields) {
+  const list = Array.isArray(fields) ? [...fields] : [];
+  if (list.length > 1) {
+    let maxIdx = 0;
+    let maxLen = -1;
+    list.forEach((f, idx) => {
+      const len = String(f.value || 'N/A').length;
+      if (len > maxLen) {
+        maxLen = len;
+        maxIdx = idx;
+      }
+    });
+    if (maxIdx !== list.length - 1) {
+      const [longest] = list.splice(maxIdx, 1);
+      list.push(longest);
+    }
+  }
+  const hasSingleLast = list.length % 2 === 1;
   const html = `
     <div class="profile-grid">
-      ${fields
+      ${list
         .map(
-          (f) => `
-          <div class="profile-field">
+          (f, idx) => `
+          <div class="profile-field"${hasSingleLast && idx === list.length - 1 ? ' style="grid-column:1 / -1;"' : ''}>
             <span>${escapeHtml(f.label)}</span>
             <strong>${escapeHtml(f.value || 'N/A')}</strong>
           </div>`
@@ -188,8 +224,8 @@ function openConfirmModal(message, onConfirm) {
   const html = `
     <p style="font-size:14.5px;color:var(--text-secondary);line-height:1.6;">${escapeHtml(message)}</p>
     <div class="modal-actions">
-      <button type="button" id="confirmCancelBtn" class="btn btn-secondary">Cancel</button>
-      <button type="button" id="confirmActionBtn" class="btn btn-danger">Yes, Confirm</button>
+      <button type="button" id="confirmCancelBtn" class="btn btn-accent">Cancel</button>
+      <button type="button" id="confirmActionBtn" class="btn btn-primary">Yes, Confirm</button>
     </div>
   `;
   openModal('Confirm Action', html);
@@ -213,6 +249,38 @@ function enhanceTableSortAndPaging(table, pageSize = 15) {
   let currentPage = 1;
 
   const getRows = () => Array.from(tbody.querySelectorAll('tr')).filter((r) => !r.querySelector('.empty-state'));
+
+  const normalizeEmptyCells = () => {
+    const dataRows = getRows();
+    if (!dataRows.length) return;
+    const isCellEmpty = (td) => {
+      if (!td) return false;
+      if (td.querySelector('input, select, textarea, button, a, img, svg')) return false;
+      const txt = td.textContent.trim();
+      return txt === '' || txt === '-' || txt === '—';
+    };
+    const colCount = headers.length;
+    const colHasValue = new Array(colCount).fill(false);
+    dataRows.forEach((tr) => {
+      for (let c = 0; c < colCount; c++) {
+        const td = tr.children[c];
+        if (td && !isCellEmpty(td) && td.textContent.trim().toLowerCase() !== 'n/a') {
+          colHasValue[c] = true;
+        }
+      }
+    });
+    dataRows.forEach((tr) => {
+      for (let c = 0; c < colCount; c++) {
+        const td = tr.children[c];
+        if (isCellEmpty(td)) {
+          td.innerHTML = colHasValue[c]
+            ? '<span class="muted">N/A</span>'
+            : '<span class="muted">No data</span>';
+        }
+      }
+    });
+  };
+  normalizeEmptyCells();
 
   const renderPage = () => {
     const allRows = getRows();
@@ -241,9 +309,9 @@ function enhanceTableSortAndPaging(table, pageSize = 15) {
       pagerEl.innerHTML = `
         <span>Showing ${start + 1} to ${Math.min(end, visible.length)} of ${visible.length}</span>
         <div style="display:flex;gap:6px;align-items:center;">
-          <button type="button" class="btn btn-secondary btn-sm" data-pg="-1" ${currentPage <= 1 ? 'disabled' : ''}>Prev</button>
+          <button type="button" class="cal-top-arrow" data-pg="-1" aria-label="Previous page" ${currentPage <= 1 ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
           <span style="font-weight:600;color:var(--text);">Page ${currentPage} of ${totalPages}</span>
-          <button type="button" class="btn btn-secondary btn-sm" data-pg="1" ${currentPage >= totalPages ? 'disabled' : ''}>Next</button>
+          <button type="button" class="cal-top-arrow" data-pg="1" aria-label="Next page" ${currentPage >= totalPages ? 'disabled' : ''}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button>
         </div>
       `;
       pagerEl.querySelectorAll('[data-pg]').forEach((b) => {
@@ -265,6 +333,24 @@ function enhanceTableSortAndPaging(table, pageSize = 15) {
 
 function enhanceAllTables(root) {
   if (!root) return;
+  root.querySelectorAll('.row-action-wrap').forEach((wrap) => {
+    const menu = wrap.querySelector('.row-action-menu');
+    if (!menu) return;
+    const items = Array.from(menu.children).filter((el) => el.classList?.contains('row-action-item'));
+    if (items.length === 1) {
+      const only = items[0];
+      only.classList.remove('row-action-item');
+      only.classList.add('card-text-link');
+      if (only.classList.contains('danger')) {
+        only.classList.remove('danger');
+        only.style.color = 'var(--danger-text)';
+      } else {
+        only.classList.add('primary');
+      }
+      only.style.display = 'inline-block';
+      wrap.replaceWith(only);
+    }
+  });
   root.querySelectorAll('table').forEach((t) => enhanceTableSortAndPaging(t));
 }
 
@@ -892,14 +978,14 @@ async function renderStudentsTab() {
           </div>
         </div>
         <form id="enrollStudentForm" class="form-grid">
-          <div class="form-group"><label>Full Name</label><input name="name" class="form-control" required /></div>
-          <div class="form-group"><label>Email</label><input name="email" type="email" class="form-control" required /></div>
-          <div class="form-group"><label>Phone</label><input name="phone" class="form-control" /></div>
-          <div class="form-group"><label>Password</label><input name="password" type="password" class="form-control" minlength="6" required /></div>
-          <div class="form-group"><label>${escapeHtml(rollLabel)}</label><input name="roll_number" class="form-control" required /></div>
+          <div class="form-group"><label>Full Name</label><input name="name" class="form-control" placeholder="e.g. Aashutosh Kumar" required /></div>
+          <div class="form-group"><label>Email</label><input name="email" type="email" class="form-control" placeholder="e.g. student@institute.edu" required /></div>
+          <div class="form-group"><label>Phone</label><input name="phone" class="form-control" placeholder="e.g. 9876543210" /></div>
+          <div class="form-group"><label>Password</label><input name="password" type="password" class="form-control" minlength="6" placeholder="Min 6 characters" required /></div>
+          <div class="form-group"><label>${escapeHtml(rollLabel)}</label><input name="roll_number" class="form-control" placeholder="e.g. ACI-001" required /></div>
           <div class="form-group"><label>${escapeHtml(gLabel)}</label><select name="group_id" class="form-control"><option value="">Select ${escapeHtml(gLabel)}</option>${groupOpts}</select></div>
-          ${showParent ? `<div class="form-group"><label>${escapeHtml(guardLabel)} Name</label><input name="guardian_name" class="form-control" /></div>` : ''}
-          ${showParent ? `<div class="form-group"><label>${escapeHtml(guardLabel)} Phone</label><input name="guardian_phone" class="form-control" /></div>` : ''}
+          ${showParent ? `<div class="form-group"><label>${escapeHtml(guardLabel)} Name</label><input name="guardian_name" class="form-control" placeholder="e.g. Rajesh Kumar" /></div>` : ''}
+          ${showParent ? `<div class="form-group"><label>${escapeHtml(guardLabel)} Phone</label><input name="guardian_phone" class="form-control" placeholder="e.g. 9876543211" /></div>` : ''}
           <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Enroll Student</button></div>
         </form>
       </div>
@@ -934,7 +1020,7 @@ async function renderStudentsTab() {
     }
     const modalHtml = `
       <form id="bulkPromoteForm" style="display:flex;flex-direction:column;gap:14px;">
-        <div class="form-grid">
+        <div class="form-grid" style="align-items:start;">
           <div class="form-group">
             <label>From ${escapeHtml(gLabel)}</label>
             <select id="bpSourceGroup" class="form-control" required>${groupOpts}</select>
@@ -948,7 +1034,7 @@ async function renderStudentsTab() {
             <input id="bpSession" class="form-control" placeholder="e.g. 2027-28" />
           </div>
         </div>
-        <div style="border:1px solid #e2e8f0;border-radius:10px;padding:12px;">
+        <div style="background:var(--surface);border-radius:14px;padding:14px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
             <strong>Students to Promote</strong>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
@@ -962,7 +1048,7 @@ async function renderStudentsTab() {
           Archive source ${escapeHtml(gLabel.toLowerCase())} after promotion
         </label>
         <div class="modal-actions">
-          <button type="button" id="cancelBulkPromote" class="btn btn-secondary">Cancel</button>
+          <button type="button" id="cancelBulkPromote" class="btn btn-accent">Cancel</button>
           <button type="submit" class="btn btn-primary">Confirm Bulk Promote</button>
         </div>
       </form>
@@ -1045,7 +1131,7 @@ async function renderStudentsTab() {
             </div>
           </div>
           <div class="modal-actions">
-            <button type="button" id="cancelStuPhoto" class="btn btn-secondary">Cancel</button>
+            <button type="button" id="cancelStuPhoto" class="btn btn-accent">Cancel</button>
             <button type="submit" class="btn btn-primary">Upload Photo</button>
           </div>
         </form>
@@ -1119,7 +1205,7 @@ async function renderStudentsTab() {
             <textarea name="csv" class="form-control" rows="6" placeholder="name,email,phone,roll_number,group_id,guardian_name,guardian_phone,password" required></textarea>
           </div>
           <div class="modal-actions">
-            <button type="button" id="cancelCsvBtn" class="btn btn-secondary">Cancel</button>
+            <button type="button" id="cancelCsvBtn" class="btn btn-accent">Cancel</button>
             <button type="submit" class="btn btn-primary">Import Students</button>
           </div>
         </form>
@@ -1164,7 +1250,7 @@ async function renderStudentsTab() {
             </div>
             <div class="form-group" style="grid-column:1 / -1;">
               <div class="modal-actions">
-                <button type="button" id="cancelMoveBtn" class="btn btn-secondary">Cancel</button>
+                <button type="button" id="cancelMoveBtn" class="btn btn-accent">Cancel</button>
                 <button type="submit" class="btn btn-primary">Confirm Move</button>
               </div>
             </div>
@@ -1238,10 +1324,10 @@ async function renderUsersTab(roleFilter = null) {
     <div class="card">
       <div class="card-header"><h3>${formTitle}</h3></div>
       <form id="createStaffForm" class="form-grid">
-        <div class="form-group"><label>Full Name</label><input name="name" class="form-control" required /></div>
-        <div class="form-group"><label>Email</label><input name="email" type="email" class="form-control" required /></div>
-        <div class="form-group"><label>Phone</label><input name="phone" class="form-control" /></div>
-        <div class="form-group"><label>Password</label><input name="password" type="password" class="form-control" minlength="6" required /></div>
+        <div class="form-group"><label>Full Name</label><input name="name" class="form-control" placeholder="e.g. Prof. Aarav Mehta" required /></div>
+        <div class="form-group"><label>Email</label><input name="email" type="email" class="form-control" placeholder="e.g. teacher@institute.edu" required /></div>
+        <div class="form-group"><label>Phone</label><input name="phone" class="form-control" placeholder="e.g. 9876543210" /></div>
+        <div class="form-group"><label>Password</label><input name="password" type="password" class="form-control" minlength="6" placeholder="Min 6 characters" required /></div>
         <div class="form-group" style="grid-column:1 / -1;">
           <label>Assign Roles</label>
           <div class="role-check-group">
@@ -1326,7 +1412,7 @@ async function renderUsersTab(roleFilter = null) {
         <form id="editUsrForm" class="form-grid">
           <div class="form-group"><label>Name</label><input name="name" class="form-control" value="${escapeHtml(u.name)}" required /></div>
           <div class="form-group"><label>Email</label><input name="email" type="email" class="form-control" value="${escapeHtml(u.email)}" required /></div>
-          <div class="form-group"><label>Phone</label><input name="phone" class="form-control" value="${escapeHtml(u.phone || '')}" /></div>
+          <div class="form-group"><label>Phone</label><input name="phone" class="form-control" placeholder="e.g. 9876543210" value="${escapeHtml(u.phone || '')}" /></div>
           <div class="form-group">
             <label>Account Status</label>
             <select name="is_active" class="form-control">
@@ -1337,7 +1423,7 @@ async function renderUsersTab(roleFilter = null) {
           ${roleEditorHtml}
           <div class="form-group" style="grid-column:1 / -1;">
             <div class="modal-actions">
-              <button type="button" id="cancelEditUsr" class="btn btn-secondary">Cancel</button>
+              <button type="button" id="cancelEditUsr" class="btn btn-accent">Cancel</button>
               <button type="submit" class="btn btn-primary">Save</button>
             </div>
           </div>
@@ -1582,7 +1668,7 @@ async function renderTimetableTab() {
         <table class="tt-matrix-table">
           <thead>
             <tr>
-              <th>Time</th>
+              <th></th>
               ${days.map((d) => `<th>${d}</th>`).join('')}
             </tr>
           </thead>
@@ -1733,9 +1819,12 @@ async function renderAccount() {
         <td><strong>${escapeHtml(d.title)}</strong></td>
         <td><span class="badge badge-info">${escapeHtml(d.doc_type)}</span></td>
         <td>
-          <div style="display:flex;gap:6px;">
-            <a class="btn btn-secondary btn-sm" href="${escapeHtml(d.file_path)}" target="_blank">View</a>
-            <button type="button" class="btn btn-danger btn-sm del-doc-btn" data-id="${d.id}">Delete</button>
+          <div class="row-action-wrap">
+            <button type="button" class="card-text-link primary row-action-toggle">View</button>
+            <div class="row-action-menu">
+              <a class="row-action-item" style="display:block;" href="${escapeHtml(d.file_path)}" target="_blank">Open</a>
+              <button type="button" class="row-action-item danger del-doc-btn" data-id="${d.id}">Delete</button>
+            </div>
           </div>
         </td>
       </tr>`
@@ -1747,32 +1836,32 @@ async function renderAccount() {
       <div class="card-header">
         <h3>Personal Profile</h3>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <span class="badge badge-info" style="text-transform:capitalize;">${escapeHtml(state.config.instituteType || 'Institute')}</span>
+          <span class="badge badge-warning" style="text-transform:capitalize;">${escapeHtml(state.config.instituteType || 'Institute')}</span>
           <span class="badge badge-success" style="text-transform:capitalize;">${escapeHtml((state.user.roles || []).join(' + '))}</span>
         </div>
       </div>
-      <form id="avatarUploadForm" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px;border-radius:12px;background:#f8fafc;border:1px solid var(--border);margin-bottom:18px;">
+      <form id="avatarUploadForm" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:0 22px 18px;border-bottom:1px solid var(--border);margin:0 -22px 18px;">
         ${avatarBadgeHtml(p, 56)}
-        <div style="flex:0 1 320px;min-width:220px;">
-          <label style="display:block;font-size:12.5px;font-weight:700;color:var(--text-secondary);margin-bottom:6px;">Account Profile Photo</label>
+        <div class="form-group" style="flex:0 1 320px;min-width:220px;margin-bottom:0;">
+          <label>Account Profile Photo</label>
           <input name="avatar" type="file" accept="image/png,image/jpeg,image/webp" class="form-control" required />
         </div>
-        <button type="submit" class="btn btn-secondary btn-sm" style="margin-top:20px;">Update Photo</button>
+        <button type="submit" class="card-text-link primary" style="margin-top:20px;">Update Photo</button>
       </form>
       <form id="profileForm" class="form-grid">
         <div class="form-group"><label>Full Name</label><input name="name" class="form-control" value="${escapeHtml(p.name)}" required /></div>
-        <div class="form-group"><label>Phone</label><input name="phone" class="form-control" value="${escapeHtml(p.phone || '')}" /></div>
+        <div class="form-group"><label>Phone</label><input name="phone" class="form-control" placeholder="e.g. 9876543210" value="${escapeHtml(p.phone || '')}" /></div>
         ${
           stu
             ? `
           <div class="form-group"><label>${escapeHtml(L('rollLabel', 'Roll Number'))}</label><input name="roll_number" class="form-control" value="${escapeHtml(stu.roll_number)}" ${isAdmin ? '' : 'disabled'} /></div>
           <div class="form-group"><label>Date of Birth</label><input name="dob" type="date" class="form-control" value="${escapeHtml(stu.dob || '')}" /></div>
-          <div class="form-group"><label>Address</label><input name="address" class="form-control" value="${escapeHtml(stu.address || '')}" /></div>
+          <div class="form-group"><label>Address</label><input name="address" class="form-control" placeholder="e.g. 42 MG Road, Sector 14" value="${escapeHtml(stu.address || '')}" /></div>
           ${
             state.config.parentContact
               ? `
-            <div class="form-group"><label>${escapeHtml(L('guardianLabel', 'Guardian'))} Name</label><input name="guardian_name" class="form-control" value="${escapeHtml(stu.guardian_name || '')}" /></div>
-            <div class="form-group"><label>${escapeHtml(L('guardianLabel', 'Guardian'))} Phone</label><input name="guardian_phone" class="form-control" value="${escapeHtml(stu.guardian_phone || '')}" /></div>
+            <div class="form-group"><label>${escapeHtml(L('guardianLabel', 'Guardian'))} Name</label><input name="guardian_name" class="form-control" placeholder="e.g. Rajesh Kumar" value="${escapeHtml(stu.guardian_name || '')}" /></div>
+            <div class="form-group"><label>${escapeHtml(L('guardianLabel', 'Guardian'))} Phone</label><input name="guardian_phone" class="form-control" placeholder="e.g. 9876543211" value="${escapeHtml(stu.guardian_phone || '')}" /></div>
           `
               : ''
           }
@@ -1797,7 +1886,7 @@ async function renderAccount() {
           </select>
         </div>
         <div class="form-group"><label>File (PDF/Image, max 5MB)</label><input name="document" type="file" accept=".pdf,image/*" class="form-control" required /></div>
-        <div class="form-group"><button type="submit" class="btn btn-secondary btn-full">Upload</button></div>
+        <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Upload</button></div>
       </form>
       <div class="table-wrap">
         <table>
@@ -1810,8 +1899,8 @@ async function renderAccount() {
     <div class="card">
       <div class="card-header"><h3>Change Password &amp; Session Security</h3></div>
       <form id="changePasswordForm" class="form-grid" style="margin-bottom:16px;">
-        <div class="form-group"><label>Current Password</label><input name="current_password" type="password" class="form-control" required /></div>
-        <div class="form-group"><label>New Password (min 6 chars)</label><input name="new_password" type="password" class="form-control" minlength="6" required /></div>
+        <div class="form-group"><label>Current Password</label><input name="current_password" type="password" class="form-control" placeholder="Enter current password" required /></div>
+        <div class="form-group"><label>New Password (min 6 chars)</label><input name="new_password" type="password" class="form-control" minlength="6" placeholder="Min 6 characters" required /></div>
         <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Update Password</button></div>
       </form>
       <button type="button" id="logoutAllBtn" class="btn btn-danger">Log Out From All Sessions</button>
@@ -1883,13 +1972,15 @@ async function renderAccount() {
     }
   });
 
-  document.getElementById('logoutAllBtn').addEventListener('click', async () => {
-    try {
-      await apiRequest('/api/auth/logout-all', { method: 'POST' });
-      window.location.href = '/';
-    } catch (err) {
-      showFeedback(err.message, 'error');
-    }
+  document.getElementById('logoutAllBtn').addEventListener('click', () => {
+    openConfirmModal('Are you sure you want to log out from all sessions?', async () => {
+      try {
+        await apiRequest('/api/auth/logout-all', { method: 'POST' });
+        window.location.href = '/';
+      } catch (err) {
+        showFeedback(err.message, 'error');
+      }
+    });
   });
 }
 
@@ -1913,7 +2004,7 @@ function renderSettings() {
       const checked = c.modules[key] ? 'checked' : '';
       return `
         <label class="toggle-row" for="modToggle_${key}">
-          <strong>${escapeHtml(label)}</strong>
+          <span>${escapeHtml(label)}</span>
           <span class="toggle-switch">
             <input id="modToggle_${key}" type="checkbox" class="settings-mod-cb" data-mod="${key}" ${checked} />
             <span class="toggle-slider"></span>
@@ -1927,9 +2018,21 @@ function renderSettings() {
       <div class="card">
         <div class="card-header">
           <h3>Institute Details</h3>
-          <span class="badge badge-info" style="text-transform:capitalize;">${escapeHtml(c.instituteType || 'Institute')}</span>
+          <span class="badge badge-warning" style="text-transform:capitalize;">${escapeHtml(c.instituteType || 'Institute')}</span>
         </div>
-        <div class="form-grid">
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:0 22px 18px;border-bottom:1px solid var(--border);margin:0 -22px 18px;">
+          ${
+            c.logoPath
+              ? `<img src="${escapeHtml(c.logoPath)}" alt="Institute Logo" style="width:56px;height:56px;border-radius:12px;object-fit:cover;display:block;flex-shrink:0;" />`
+              : `<div style="width:56px;height:56px;border-radius:12px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;flex-shrink:0;">${escapeHtml(getInitials(c.shortCode || c.instituteName || 'MI'))}</div>`
+          }
+          <div class="form-group" style="flex:0 1 320px;min-width:220px;margin-bottom:0;">
+            <label>Institute Logo</label>
+            <input id="instituteLogoInput" type="file" accept="image/png,image/jpeg,image/webp" class="form-control" />
+          </div>
+          <button type="button" id="uploadInstituteLogoBtn" class="card-text-link primary" style="margin-top:20px;">Update Logo</button>
+        </div>
+        <div class="form-grid" style="align-items:start;">
           <div class="form-group"><label>Institute Name</label><input name="instituteName" class="form-control" value="${escapeHtml(c.instituteName)}" required /></div>
           <div class="form-group"><label>Short Code</label><input name="shortCode" class="form-control" maxlength="8" value="${escapeHtml(c.shortCode)}" required /></div>
           <div class="form-group"><label>Academic Session</label><input name="academicSession" class="form-control" value="${escapeHtml(c.academicSession)}" required /></div>
@@ -1941,10 +2044,22 @@ function renderSettings() {
               <option value="cgpa" ${c.grading === 'cgpa' ? 'selected' : ''}>CGPA</option>
             </select>
           </div>
-          <div class="form-group"><label>Low Attendance Threshold (%)</label><input name="lowAttendanceThreshold" type="number" class="form-control" value="${c.lowAttendanceThreshold}" min="1" max="100" required /></div>
-          <div class="form-group"><label>Phone</label><input name="phone" class="form-control" value="${escapeHtml(c.phone || '')}" /></div>
-          <div class="form-group"><label>Email</label><input name="email" type="email" class="form-control" value="${escapeHtml(c.email || '')}" /></div>
-          <div class="form-group" style="grid-column:1 / -1;"><label>Address</label><input name="address" class="form-control" value="${escapeHtml(c.address || '')}" /></div>
+          <div class="form-group"><label>Phone</label><input name="phone" class="form-control" placeholder="e.g. +91 98765 43210" value="${escapeHtml(c.phone || '')}" /></div>
+          <div class="form-group"><label>Email</label><input name="email" type="email" class="form-control" placeholder="e.g. info@institute.edu" value="${escapeHtml(c.email || '')}" /></div>
+          <div style="grid-column:span 2;display:grid;grid-template-columns:1fr 1.5fr;gap:16px;align-items:start;">
+            <div class="form-group"><label>Low Attendance (%)</label><input name="lowAttendanceThreshold" type="number" class="form-control" value="${c.lowAttendanceThreshold}" min="1" max="100" required /></div>
+            <div class="form-group">
+              <label>Guardian Contact Fields</label>
+              <label class="toggle-row" for="setParentContact">
+                <span>Show Parent / Guardian fields</span>
+                <span class="toggle-switch">
+                  <input id="setParentContact" type="checkbox" ${c.parentContact ? 'checked' : ''} />
+                  <span class="toggle-slider"></span>
+                </span>
+              </label>
+            </div>
+          </div>
+          <div class="form-group" style="grid-column:1 / -1;"><label>Address</label><input name="address" class="form-control" placeholder="e.g. 123 Academic Enclave, New Delhi" value="${escapeHtml(c.address || '')}" /></div>
           ${
             c.logoPath || c.signaturePath
               ? `<div class="form-group" style="grid-column:1 / -1;display:flex;gap:18px;flex-wrap:wrap;align-items:center;">
@@ -1958,7 +2073,7 @@ function renderSettings() {
 
       <div class="card">
         <div class="card-header"><h3>Custom UI Labels</h3></div>
-        <div class="form-grid">
+        <div class="form-grid" style="align-items:start;">
           <div class="form-group"><label>Group (Singular)</label><input id="setLblGroup" class="form-control" value="${escapeHtml(c.labels.group)}" required /></div>
           <div class="form-group"><label>Group (Plural)</label><input id="setLblGroupPlural" class="form-control" value="${escapeHtml(c.labels.groupPlural)}" required /></div>
           <div class="form-group"><label>Section Label</label><input id="setLblSection" class="form-control" value="${escapeHtml(c.labels.section)}" required /></div>
@@ -1979,22 +2094,10 @@ function renderSettings() {
               .join('')}
           </div>
         </div>
-        <div class="form-grid">
-          <div class="form-group">
-            <label>Holidays (Pick date from calendar)</label>
-            <div style="max-width:240px;"><input id="holidayPickerInput" type="date" class="form-control" /></div>
-            <div id="holidayChipsWrap" class="holiday-chips"></div>
-          </div>
-          <div class="form-group">
-            <label>Guardian Contact Fields</label>
-            <label class="toggle-row" for="setParentContact">
-              <span>Show Parent / Guardian fields</span>
-              <span class="toggle-switch">
-                <input id="setParentContact" type="checkbox" ${c.parentContact ? 'checked' : ''} />
-                <span class="toggle-slider"></span>
-              </span>
-            </label>
-          </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label>Holidays (Pick date from calendar)</label>
+          <div style="max-width:240px;"><input id="holidayPickerInput" type="date" class="form-control" /></div>
+          <div id="holidayChipsWrap" class="holiday-chips"></div>
         </div>
       </div>
 
@@ -2006,6 +2109,22 @@ function renderSettings() {
       <button type="submit" class="btn btn-primary">Save Settings</button>
     </form>
   `;
+
+  document.getElementById('uploadInstituteLogoBtn')?.addEventListener('click', async () => {
+    const file = document.getElementById('instituteLogoInput')?.files?.[0];
+    if (!file) return showFeedback('Please select a logo image first', 'error');
+    try {
+      const fd = new FormData();
+      fd.append('logo', file);
+      const resLogo = await apiRequest('/api/settings/logo', { method: 'POST', body: fd });
+      state.config = resLogo.config;
+      applyBrand();
+      showFeedback(resLogo.message || 'Institute logo updated');
+      loadActiveTab();
+    } catch (err) {
+      showFeedback(err.message, 'error');
+    }
+  });
 
   const holidayList = Array.isArray(c.holidays) ? [...c.holidays] : [];
   const fmtHoliday = (iso) => {
@@ -2182,10 +2301,12 @@ async function renderPtmTab(slotType = 'doubt') {
       if (canBook && !canManage) {
         if (s.status === 'open') {
           actions = `
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <input type="text" class="form-control ptm-book-note" data-id="${s.id}" placeholder="${isPtm ? 'Parent name & topic' : 'Topic or doubt note'}" style="min-width:140px;width:auto;padding:6px 12px;font-size:12.5px;" />
-              <button type="button" class="btn btn-primary btn-sm ptm-book-btn" data-id="${s.id}">Book Slot</button>
-              <button type="button" class="card-text-link primary ptm-info-btn" data-id="${s.id}">Info</button>
+            <div class="row-action-wrap">
+              <button type="button" class="card-text-link primary row-action-toggle">View</button>
+              <div class="row-action-menu">
+                <button type="button" class="row-action-item ptm-book-btn" data-id="${s.id}">Book Slot</button>
+                <button type="button" class="row-action-item ptm-info-btn" data-id="${s.id}">Info</button>
+              </div>
             </div>`;
         } else {
           actions = `
@@ -2302,30 +2423,52 @@ async function renderPtmTab(slotType = 'doubt') {
   });
 
   document.querySelectorAll('.ptm-book-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      try {
-        const noteEl = document.querySelector(`.ptm-book-note[data-id="${btn.dataset.id}"]`);
-        const res = await apiRequest(`/api/ptm/${btn.dataset.id}/book`, {
-          method: 'PUT',
-          body: JSON.stringify({ booking_note: noteEl ? noteEl.value : '' }),
-        });
-        showFeedback(res.message);
-        loadActiveTab();
-      } catch (err) {
-        showFeedback(err.message, 'error');
-      }
+    btn.addEventListener('click', () => {
+      const s = slots.find((x) => x.id === Number(btn.dataset.id));
+      const html = `
+        <form id="ptmBookForm" style="display:flex;flex-direction:column;gap:14px;">
+          ${s ? `<div class="muted" style="font-size:13px;">${escapeHtml(s.title)} • ${escapeHtml(s.slot_date)} (${escapeHtml(s.start_time)} to ${escapeHtml(s.end_time)})</div>` : ''}
+          <div class="form-group">
+            <label>${isPtm ? 'Parent Name & Topic' : 'Topic or Doubt Note'}</label>
+            <input name="booking_note" class="form-control" placeholder="${isPtm ? 'e.g. Parent name & discussion topic' : 'e.g. Chapter or doubt topic'}" required />
+          </div>
+          <div class="modal-actions">
+            <button type="button" id="cancelBookSlot" class="btn btn-accent">Cancel</button>
+            <button type="submit" class="btn btn-primary">Confirm Booking</button>
+          </div>
+        </form>
+      `;
+      openModal(isPtm ? 'Book PTM Slot' : 'Book Doubt Slot', html);
+      document.getElementById('cancelBookSlot')?.addEventListener('click', closeModal);
+      document.getElementById('ptmBookForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          const fd = Object.fromEntries(new FormData(e.target).entries());
+          const res = await apiRequest(`/api/ptm/${btn.dataset.id}/book`, {
+            method: 'PUT',
+            body: JSON.stringify({ booking_note: fd.booking_note || '' }),
+          });
+          closeModal();
+          showFeedback(res.message);
+          loadActiveTab();
+        } catch (err) {
+          showFeedback(err.message, 'error');
+        }
+      });
     });
   });
 
   document.querySelectorAll('.ptm-cancel-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      try {
-        const res = await apiRequest(`/api/ptm/${btn.dataset.id}/cancel`, { method: 'PUT' });
-        showFeedback(res.message);
-        loadActiveTab();
-      } catch (err) {
-        showFeedback(err.message, 'error');
-      }
+    btn.addEventListener('click', () => {
+      openConfirmModal('Cancel this booking?', async () => {
+        try {
+          const res = await apiRequest(`/api/ptm/${btn.dataset.id}/cancel`, { method: 'PUT' });
+          showFeedback(res.message);
+          loadActiveTab();
+        } catch (err) {
+          showFeedback(err.message, 'error');
+        }
+      });
     });
   });
 
@@ -2345,14 +2488,16 @@ async function renderPtmTab(slotType = 'doubt') {
   });
 
   document.querySelectorAll('.ptm-del-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      try {
-        const res = await apiRequest(`/api/ptm/${btn.dataset.id}`, { method: 'DELETE' });
-        showFeedback(res.message);
-        loadActiveTab();
-      } catch (err) {
-        showFeedback(err.message, 'error');
-      }
+    btn.addEventListener('click', () => {
+      openConfirmModal('Delete this slot?', async () => {
+        try {
+          const res = await apiRequest(`/api/ptm/${btn.dataset.id}`, { method: 'DELETE' });
+          showFeedback(res.message);
+          loadActiveTab();
+        } catch (err) {
+          showFeedback(err.message, 'error');
+        }
+      });
     });
   });
 }
@@ -2565,14 +2710,16 @@ async function renderSyllabusTab() {
   });
 
   document.querySelectorAll('.syl-del-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      try {
-        const res = await apiRequest(`/api/syllabus/${btn.dataset.id}`, { method: 'DELETE' });
-        showFeedback(res.message);
-        loadActiveTab();
-      } catch (err) {
-        showFeedback(err.message, 'error');
-      }
+    btn.addEventListener('click', () => {
+      openConfirmModal('Delete this syllabus topic?', async () => {
+        try {
+          const res = await apiRequest(`/api/syllabus/${btn.dataset.id}`, { method: 'DELETE' });
+          showFeedback(res.message);
+          loadActiveTab();
+        } catch (err) {
+          showFeedback(err.message, 'error');
+        }
+      });
     });
   });
 }
@@ -2613,9 +2760,8 @@ async function renderAttendanceTab() {
       <div class="card">
         <div class="card-header">
           <h3>Bulk Mark Attendance</h3>
-          <span class="badge badge-info">Present / Absent / Late / Leave</span>
         </div>
-        <div class="form-grid">
+        <div class="form-grid" style="align-items:start;">
           <div class="form-group"><label>${escapeHtml(gLabel)}</label><select id="attGroupSelect" class="form-control">${groupOpts}</select></div>
           <div class="form-group"><label>${escapeHtml(sLabel)} (optional for daily)</label><select id="attSubjectSelect" class="form-control"><option value="">Daily (All)</option>${subjectOpts}</select></div>
           <div class="form-group"><label>Date</label><input id="attDateInput" type="date" class="form-control" value="${today}" /></div>
@@ -2632,10 +2778,10 @@ async function renderAttendanceTab() {
         </div>
         <div class="bulk-bar">
           <div class="bulk-bar-actions">
-            <button type="button" id="bulkAllPresent" class="btn btn-secondary btn-sm">All Present</button>
-            <button type="button" id="bulkAllAbsent" class="btn btn-secondary btn-sm">All Absent</button>
+            <button type="button" id="bulkAllPresent" class="card-text-link primary">All Present</button>
+            <button type="button" id="bulkAllAbsent" class="card-text-link primary">All Absent</button>
           </div>
-          <button type="button" id="saveBulkAttBtn" class="btn btn-primary btn-sm">Save All Attendance</button>
+          <button type="button" id="saveBulkAttBtn" class="btn btn-primary">Save All Attendance</button>
         </div>
         <div id="bulkAttList" class="table-wrap"></div>
       </div>
@@ -2651,7 +2797,7 @@ async function renderAttendanceTab() {
         <td>${escapeHtml(r.group_name || 'N/A')}</td>
         <td>${r.present} / ${r.total} (Late ${r.late}, Leave ${r.leave})</td>
         <td>
-          <span class="badge ${r.lowAttendance ? 'badge-danger' : 'badge-success'}">
+          <span class="badge ${r.lowAttendance ? 'badge-warning' : 'badge-success'}">
             ${r.percentage}% ${r.lowAttendance ? '(Low)' : ''}
           </span>
         </td>
@@ -2662,7 +2808,7 @@ async function renderAttendanceTab() {
   const logRows = (attRes.items || [])
     .map((r) => {
       const badgeCls =
-        r.status === 'present' ? 'badge-success' : r.status === 'absent' ? 'badge-danger' : 'badge-warning';
+        r.status === 'present' ? 'badge-success' : r.status === 'absent' ? 'badge-warning' : 'badge-info';
       return `
         <tr data-status="${escapeHtml(r.status)}">
           <td>${escapeHtml(r.date)}</td>
@@ -2676,29 +2822,27 @@ async function renderAttendanceTab() {
 
   const leaveRows = leaves
     .map((l) => {
-      const bCls = l.status === 'approved' ? 'badge-success' : l.status === 'rejected' ? 'badge-danger' : 'badge-warning';
+      const bCls = l.status === 'approved' ? 'badge-success' : l.status === 'rejected' ? 'badge-warning' : 'badge-info';
       return `
         <tr>
           <td><div style="display:flex;align-items:center;gap:10px;">${avatarBadgeHtml(l.student?.user)}<strong>${escapeHtml(l.student?.user?.name || 'Student')}</strong></div></td>
-          <td>${escapeHtml(l.group ? `${l.group.name} ${l.group.section || ''}` : 'N/A')}</td>
           <td>${escapeHtml(l.from_date)} to ${escapeHtml(l.to_date)}</td>
           <td>${escapeHtml(l.reason)}</td>
           <td><span class="badge ${bCls}">${escapeHtml(l.status)}</span></td>
-          <td>${escapeHtml(l.review_note || (l.reviewer ? `By ${l.reviewer.name}` : 'N/A'))}</td>
-          ${
-            canReviewLeave
-              ? `<td>
-                  ${
-                    l.status === 'pending'
-                      ? `<div style="display:flex;gap:6px;">
-                           <button type="button" class="btn btn-primary btn-sm review-leave-btn" data-id="${l.id}" data-status="approved">Approve</button>
-                           <button type="button" class="btn btn-danger btn-sm review-leave-btn" data-id="${l.id}" data-status="rejected">Reject</button>
-                         </div>`
-                      : 'Reviewed'
-                  }
-                </td>`
-              : ''
-          }
+          <td>
+            <div class="row-action-wrap">
+              <button type="button" class="card-text-link primary row-action-toggle">View</button>
+              <div class="row-action-menu">
+                <button type="button" class="row-action-item leave-info-btn" data-id="${l.id}">Info</button>
+                ${
+                  canReviewLeave && l.status === 'pending'
+                    ? `<button type="button" class="row-action-item review-leave-btn" data-id="${l.id}" data-status="approved">Approve</button>
+                       <button type="button" class="row-action-item danger review-leave-btn" data-id="${l.id}" data-status="rejected">Reject</button>`
+                    : ''
+                }
+              </div>
+            </div>
+          </td>
         </tr>`;
     })
     .join('');
@@ -2733,7 +2877,7 @@ async function renderAttendanceTab() {
 
   const tchLogRows = tchAttLogs
     .map((a) => {
-      const bCls = a.status === 'present' ? 'badge-success' : a.status === 'absent' ? 'badge-danger' : a.status === 'leave' ? 'badge-info' : 'badge-warning';
+      const bCls = a.status === 'present' ? 'badge-success' : a.status === 'absent' ? 'badge-warning' : 'badge-info';
       return `
       <tr>
         <td>${escapeHtml(a.date)}</td>
@@ -2769,9 +2913,9 @@ async function renderAttendanceTab() {
           canManageTchAtt
             ? `<div class="card">
                  <div class="card-header"><h3>Mark Teacher Attendance</h3></div>
-                 <div class="form-grid">
-                   <div class="form-group"><label>Date</label><input id="tchAttDate" type="date" class="form-control" value="${today}" /></div>
-                   <div class="form-group" style="display:flex;align-items:flex-end;">
+                 <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;">
+                   <div class="form-group" style="width:220px;margin-bottom:0;"><label>Date</label><input id="tchAttDate" type="date" class="form-control" value="${today}" /></div>
+                   <div class="form-group" style="margin-bottom:0;">
                      <button type="button" id="saveTchAttBtn" class="btn btn-primary">Save Teacher Attendance</button>
                    </div>
                  </div>
@@ -2817,7 +2961,6 @@ async function renderAttendanceTab() {
       <div class="card">
         <div class="card-header">
           <h3>Attendance Summary Report</h3>
-          <span class="badge badge-info">Alert below ${reportRes.threshold}%</span>
         </div>
         <div class="table-wrap">
           <table>
@@ -2853,8 +2996,8 @@ async function renderAttendanceTab() {
         <div class="card-header"><h3>Leave Requests</h3></div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Student</th><th>${escapeHtml(gLabel)}</th><th>Dates</th><th>Reason</th><th>Status</th><th>Note</th>${canReviewLeave ? '<th>Action</th>' : ''}</tr></thead>
-            <tbody>${leaveRows || `<tr><td colspan="${canReviewLeave ? 7 : 6}" class="empty-state">No leave requests yet.</td></tr>`}</tbody>
+            <thead><tr><th>Student</th><th>Dates</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>${leaveRows || '<tr><td colspan="5" class="empty-state">No leave requests yet.</td></tr>'}</tbody>
           </table>
         </div>
       </div>
@@ -2913,6 +3056,21 @@ async function renderAttendanceTab() {
     }
   });
 
+  document.querySelectorAll('.leave-info-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const l = leaves.find((x) => x.id === Number(btn.dataset.id));
+      if (!l) return;
+      openInfoModal('Leave Request Details', [
+        { label: 'Student', value: l.student?.user?.name || 'Student' },
+        { label: gLabel, value: l.group ? `${l.group.name} ${l.group.section || ''}` : 'N/A' },
+        { label: 'Dates', value: `${l.from_date} to ${l.to_date}` },
+        { label: 'Reason', value: l.reason },
+        { label: 'Status', value: l.status },
+        { label: 'Review Note', value: l.review_note || (l.reviewer ? `Reviewed by ${l.reviewer.name}` : 'Pending review') },
+      ]);
+    });
+  });
+
   document.querySelectorAll('.review-leave-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const status = btn.dataset.status;
@@ -2954,7 +3112,6 @@ async function renderAttendanceTab() {
         { val: 'late', label: 'Late' },
         { val: 'leave', label: 'Leave' },
       ];
-      const checkIco = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="20 6 9 17 4 12"/></svg>';
 
       listWrap.innerHTML = `
         <table>
@@ -2972,7 +3129,7 @@ async function renderAttendanceTab() {
                       .map(
                         (opt) => `
                       <button type="button" class="att-opt-btn${opt.val === 'present' ? ' active' : ''}" data-val="${opt.val}">
-                        ${opt.val === 'present' ? checkIco : ''}${opt.label}
+                        ${opt.label}
                       </button>`
                       )
                       .join('')}
@@ -2990,8 +3147,6 @@ async function renderAttendanceTab() {
         tr.querySelectorAll('.att-opt-btn').forEach((btn) => {
           const isAct = btn.dataset.val === val;
           btn.classList.toggle('active', isAct);
-          const lbl = statusChoices.find((c) => c.val === btn.dataset.val)?.label || btn.dataset.val;
-          btn.innerHTML = `${isAct ? checkIco : ''}${lbl}`;
         });
       };
 
@@ -3073,7 +3228,7 @@ async function renderNoticesTab() {
       <div class="card">
         <div class="card-header"><h3>Publish Notice</h3></div>
         <form id="noticeForm" class="form-grid">
-          <div class="form-group"><label>Title</label><input name="title" class="form-control" required /></div>
+          <div class="form-group"><label>Title</label><input name="title" class="form-control" placeholder="e.g. Mid-Term Examination" required /></div>
           <div class="form-group">
             <label>Target Audience</label>
             <select id="noticeTargetType" name="target_type" class="form-control">
@@ -3086,49 +3241,66 @@ async function renderNoticesTab() {
             <select name="target_group_id" class="form-control">${groupOpts}</select>
           </div>
           <div class="form-group"><label>Attachment (PDF/Image, optional)</label><input name="attachment" type="file" accept=".pdf,image/*" class="form-control" /></div>
-          <div class="form-group" style="grid-column:1 / -1;"><label>Message</label><textarea name="message" class="form-control" rows="3" required></textarea></div>
+          <div class="form-group" style="grid-column:1 / -1;"><label>Message</label><textarea name="message" class="form-control" rows="3" placeholder="e.g. Write notice details for students and teachers..." required></textarea></div>
           <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Publish Notice</button></div>
         </form>
       </div>
     `
     : '';
 
-  const listHtml = notices.length
-    ? `<div class="announcement-list">
-        ${notices
-          .map(
-            (n) => `
-          <div class="announcement-card">
-            <div class="announcement-meta">
-              <h4>${escapeHtml(n.title)} ${!n.is_read ? '<span class="badge badge-warning">Unread</span>' : ''}</h4>
-              <div style="display:flex;gap:8px;align-items:center;">
-                <span class="badge badge-info">${escapeHtml(n.targetGroup ? n.targetGroup.name : n.target_type)}</span>
-                ${!n.is_read ? `<button type="button" class="btn btn-secondary btn-sm mark-read-btn" data-id="${n.id}">Mark Read</button>` : ''}
-                ${canDelete ? `<button type="button" class="btn btn-danger btn-sm del-notice-btn" data-id="${n.id}">Delete</button>` : ''}
-              </div>
+  const rows = notices
+    .map((n) => {
+      const aud = n.targetGroup ? n.targetGroup.name : n.target_type;
+      return `
+      <tr>
+        <td><strong>${escapeHtml(n.title)}</strong> ${!n.is_read ? '<span class="badge badge-warning" style="margin-left:6px;">Unread</span>' : ''}</td>
+        <td><span class="badge badge-info">${escapeHtml(aud)}</span></td>
+        <td>${escapeHtml(n.author?.name || 'Staff')}</td>
+        <td>${escapeHtml(String(n.createdAt || n.created_at || '').slice(0, 10))}</td>
+        <td>
+          <div class="row-action-wrap">
+            <button type="button" class="card-text-link primary row-action-toggle">View</button>
+            <div class="row-action-menu">
+              <button type="button" class="row-action-item notice-info-btn" data-id="${n.id}">Info</button>
+              ${!n.is_read ? `<button type="button" class="row-action-item mark-read-btn" data-id="${n.id}">Mark Read</button>` : ''}
+              ${n.attachment_path ? `<a class="row-action-item" style="display:block;" href="${escapeHtml(n.attachment_path)}" target="_blank">Attachment</a>` : ''}
+              ${canDelete ? `<button type="button" class="row-action-item danger del-notice-btn" data-id="${n.id}">Delete</button>` : ''}
             </div>
-            <p>${escapeHtml(n.message)}</p>
-            <div class="announcement-footer">
-              <div>By ${escapeHtml(n.author?.name || 'Staff')}</div>
-              <div>${escapeHtml(String(n.created_at || '').slice(0, 10))}</div>
-              ${n.attachment_path ? `<div><a href="${escapeHtml(n.attachment_path)}" target="_blank">View Attachment</a></div>` : ''}
-            </div>
-          </div>`
-          )
-          .join('')}
-      </div>`
-    : '<div class="empty-state">No notices available.</div>';
+          </div>
+        </td>
+      </tr>`;
+    })
+    .join('');
 
   document.getElementById('viewContainer').innerHTML = `
     ${createCard}
     <div class="card">
       <div class="card-header">
         <h3>Notice Board</h3>
-        <span class="badge badge-info">Unread ${noticesRes.unreadCount || 0}</span>
+        <span class="badge ${(noticesRes.unreadCount || 0) > 0 ? 'badge-warning' : 'badge-success'}">Unread ${noticesRes.unreadCount || 0}</span>
       </div>
-      ${listHtml}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Title</th><th>Audience</th><th>Author</th><th>Date</th><th>Action</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="5" class="empty-state">No notices available.</td></tr>'}</tbody>
+        </table>
+      </div>
     </div>
   `;
+
+  document.querySelectorAll('.notice-info-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const n = notices.find((x) => x.id === Number(btn.dataset.id));
+      if (!n) return;
+      openInfoModal('Notice Details', [
+        { label: 'Title', value: n.title },
+        { label: 'Audience', value: n.targetGroup ? n.targetGroup.name : n.target_type },
+        { label: 'Author', value: n.author?.name || 'Staff' },
+        { label: 'Date', value: String(n.createdAt || n.created_at || '').slice(0, 10) },
+        { label: 'Message', value: n.message },
+      ]);
+    });
+  });
 
   if (canCreate) {
     const targetSel = document.getElementById('noticeTargetType');
@@ -3201,51 +3373,68 @@ async function renderAssignmentsTab() {
         <form id="createAssignForm" class="form-grid">
           <div class="form-group"><label>${escapeHtml(gLabel)}</label><select name="group_id" class="form-control" required>${gOpts}</select></div>
           <div class="form-group"><label>${escapeHtml(sLabel)}</label><select name="subject_id" class="form-control" required>${sOpts}</select></div>
-          <div class="form-group"><label>Title</label><input name="title" class="form-control" required /></div>
+          <div class="form-group"><label>Title</label><input name="title" class="form-control" placeholder="e.g. Algebra Practice Sheet" required /></div>
           <div class="form-group"><label>Deadline</label><input name="deadline" type="date" class="form-control" required /></div>
           <div class="form-group"><label>Max Marks</label><input name="max_marks" type="number" class="form-control" value="100" min="1" required /></div>
-          <div class="form-group" style="grid-column:1 / -1;"><label>Description</label><input name="description" class="form-control" /></div>
+          <div class="form-group" style="grid-column:1 / -1;"><label>Description</label><input name="description" class="form-control" placeholder="e.g. Complete exercises 1 to 10 and upload PDF" /></div>
           <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Create Assignment</button></div>
         </form>
       </div>
     `
     : '';
 
-  const cardsHtml = items.length
-    ? `<div class="homework-grid">
-        ${items
-          .map(
-            (a) => `
-          <div class="homework-card">
-            <div class="homework-top">
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <span class="badge badge-info">${escapeHtml(a.subject?.name || '')}</span>
-                <span class="badge badge-info">${escapeHtml(a.group?.name || '')}</span>
-              </div>
-              <span class="badge badge-warning">Due ${escapeHtml(a.deadline)}</span>
-            </div>
-            <h4>${escapeHtml(a.title)}</h4>
-            <p>${escapeHtml(a.description || 'No description.')}</p>
-            <div style="display:flex;gap:8px;justify-content:flex-end;">
+  const rows = items
+    .map(
+      (a) => `
+      <tr>
+        <td><strong>${escapeHtml(a.title)}</strong></td>
+        <td>${escapeHtml(a.subject?.name || 'N/A')}</td>
+        <td>${escapeHtml(a.group?.name || 'N/A')}</td>
+        <td><span class="badge badge-warning">Due ${escapeHtml(a.deadline)}</span></td>
+        <td>
+          <div class="row-action-wrap">
+            <button type="button" class="card-text-link primary row-action-toggle">View</button>
+            <div class="row-action-menu">
+              <button type="button" class="row-action-item assign-info-btn" data-id="${a.id}">Info</button>
               ${
                 canManage
-                  ? `<button type="button" class="btn btn-secondary btn-sm view-subs-btn" data-id="${a.id}">Submissions</button>`
-                  : `<button type="button" class="btn btn-primary btn-sm submit-assign-btn" data-id="${a.id}">Submit</button>`
+                  ? `<button type="button" class="row-action-item view-subs-btn" data-id="${a.id}">Submissions</button>`
+                  : `<button type="button" class="row-action-item submit-assign-btn" data-id="${a.id}">Submit</button>`
               }
             </div>
-          </div>`
-          )
-          .join('')}
-      </div>`
-    : '<div class="empty-state">No assignments available.</div>';
+          </div>
+        </td>
+      </tr>`
+    )
+    .join('');
 
   document.getElementById('viewContainer').innerHTML = `
     ${createCard}
     <div class="card">
       <div class="card-header"><h3>All Assignments</h3></div>
-      ${cardsHtml}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Title</th><th>${escapeHtml(sLabel)}</th><th>${escapeHtml(gLabel)}</th><th>Deadline</th><th>Action</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="5" class="empty-state">No assignments available.</td></tr>'}</tbody>
+        </table>
+      </div>
     </div>
   `;
+
+  document.querySelectorAll('.assign-info-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const a = items.find((x) => x.id === Number(btn.dataset.id));
+      if (!a) return;
+      openInfoModal('Assignment Details', [
+        { label: 'Title', value: a.title },
+        { label: sLabel, value: a.subject?.name || 'N/A' },
+        { label: gLabel, value: a.group?.name || 'N/A' },
+        { label: 'Deadline', value: a.deadline },
+        { label: 'Max Marks', value: String(a.max_marks ?? 'N/A') },
+        { label: 'Description', value: a.description || 'No description.' },
+      ]);
+    });
+  });
 
   if (canManage) {
     document.getElementById('createAssignForm')?.addEventListener('submit', async (e) => {
@@ -3303,10 +3492,10 @@ async function renderAssignmentsTab() {
       btn.addEventListener('click', () => {
         const html = `
           <form id="subAssignForm">
-            <div class="form-group"><label>Answer / Notes</label><textarea name="content_text" class="form-control" rows="4"></textarea></div>
+            <div class="form-group"><label>Answer / Notes</label><textarea name="content_text" class="form-control" rows="4" placeholder="e.g. Write your answer or notes here..."></textarea></div>
             <div class="form-group"><label>Upload File (PDF/Image, optional)</label><input name="file" type="file" accept=".pdf,image/*" class="form-control" /></div>
             <div class="modal-actions">
-              <button type="button" id="cancelSubBtn" class="btn btn-secondary">Cancel</button>
+              <button type="button" id="cancelSubBtn" class="btn btn-accent">Cancel</button>
               <button type="submit" class="btn btn-primary">Submit</button>
             </div>
           </form>
@@ -3348,8 +3537,8 @@ async function renderQuizzesTab() {
     ? `
       <div class="card">
         <div class="card-header">
-          <h3>Quiz Builder (MCQ)</h3>
-          <span class="badge badge-info">Click A/B/C/D to mark correct answer</span>
+          <h3>Quiz Builder</h3>
+          <span style="font-size:12px;color:var(--muted);">Click A/B/C/D to mark correct answer</span>
         </div>
         <form id="createQuizForm">
           <div class="form-grid" style="margin-bottom:16px;">
@@ -3370,9 +3559,9 @@ async function renderQuizzesTab() {
             </div>
           </div>
           <div id="quizQuestionsWrap"></div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-top:14px;">
-            <button type="button" id="addQuizQBtn" class="btn btn-secondary btn-sm">+ Add Another Question</button>
-            <button type="submit" class="btn btn-primary">Create Quiz</button>
+          <div id="quizBuilderFooter" style="display:flex;gap:12px;flex-wrap:wrap;justify-content:flex-start;align-items:center;margin-top:14px;">
+            <button type="button" id="addQuizQBtn" class="btn btn-primary">Add Question</button>
+            <button type="submit" id="createQuizBtn" class="btn btn-primary" style="display:none;">Create Quiz</button>
           </div>
         </form>
       </div>
@@ -3393,7 +3582,7 @@ async function renderQuizzesTab() {
               ? `<span class="badge badge-info">Active</span>`
               : q.my_attempt
               ? `<span class="badge badge-success">${q.my_attempt.score !== null && q.my_attempt.score !== undefined ? `Score ${q.my_attempt.score}/${q.my_attempt.max_score}` : 'Attempted'}</span>`
-              : `<button type="button" class="btn btn-primary btn-sm attempt-quiz-btn" data-id="${q.id}">Attempt</button>`
+              : `<button type="button" class="card-text-link primary attempt-quiz-btn" data-id="${q.id}">Attempt</button>`
           }
         </td>
       </tr>`
@@ -3406,7 +3595,7 @@ async function renderQuizzesTab() {
       <div class="card-header"><h3>Available Quizzes</h3></div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Title</th><th>${escapeHtml(gLabel)}</th><th>${escapeHtml(sLabel)}</th><th>Duration</th><th>Action</th></tr></thead>
+          <thead><tr><th>Title</th><th>${escapeHtml(gLabel)}</th><th>${escapeHtml(sLabel)}</th><th>Duration</th><th>${canManage ? 'Status' : 'Action'}</th></tr></thead>
           <tbody>${rows || '<tr><td colspan="5" class="empty-state">No quizzes available.</td></tr>'}</tbody>
         </table>
       </div>
@@ -3417,12 +3606,29 @@ async function renderQuizzesTab() {
     const qWrap = document.getElementById('quizQuestionsWrap');
 
     const renumberQuestions = () => {
-      qWrap.querySelectorAll('.quiz-q-card').forEach((card, idx) => {
+      const cards = qWrap.querySelectorAll('.quiz-q-card');
+      cards.forEach((card, idx) => {
         const titleEl = card.querySelector('.quiz-q-num');
         if (titleEl) titleEl.textContent = `Question ${idx + 1}`;
-        const remBtn = card.querySelector('.remove-quiz-q');
-        if (remBtn) remBtn.style.display = qWrap.querySelectorAll('.quiz-q-card').length > 1 ? 'inline-flex' : 'none';
       });
+      const addBtn = document.getElementById('addQuizQBtn');
+      const submitBtn = document.getElementById('createQuizBtn');
+      const footer = document.getElementById('quizBuilderFooter');
+      if (cards.length === 0) {
+        if (addBtn) {
+          addBtn.className = 'btn btn-primary';
+          addBtn.textContent = 'Add Question';
+        }
+        if (submitBtn) submitBtn.style.display = 'none';
+        if (footer) footer.style.justifyContent = 'flex-start';
+      } else {
+        if (addBtn) {
+          addBtn.className = 'card-text-link primary';
+          addBtn.textContent = '+ Add Another Question';
+        }
+        if (submitBtn) submitBtn.style.display = 'inline-flex';
+        if (footer) footer.style.justifyContent = 'space-between';
+      }
     };
 
     const addQuestionCard = () => {
@@ -3430,19 +3636,25 @@ async function renderQuizzesTab() {
       card.className = 'quiz-q-card';
       card.dataset.correctIdx = '0';
       card.innerHTML = `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
-          <strong class="quiz-q-num" style="font-size:13.5px;color:var(--primary);">Question</strong>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <select class="form-control quiz-q-type" style="width:138px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+          <strong class="quiz-q-num" style="font-size:14px;color:var(--primary);">Question</strong>
+          <button type="button" class="card-text-link remove-quiz-q" style="color:var(--danger-text);">Remove</button>
+        </div>
+        <div class="quiz-q-meta-grid">
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Marks</label>
+            <input type="number" class="form-control quiz-q-marks" value="1" min="1" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Question Type</label>
+            <select class="form-control quiz-q-type">
               <option value="mcq" selected>MCQ</option>
               <option value="short">Short Answer</option>
             </select>
-            <label style="font-size:12px;color:var(--muted);font-weight:600;">Marks</label>
-            <input type="number" class="form-control quiz-q-marks" value="1" min="1" style="width:74px;padding:6px 8px;" />
-            <button type="button" class="btn btn-danger btn-sm remove-quiz-q">Remove</button>
           </div>
         </div>
-        <div class="form-group" style="margin-bottom:0;">
+        <div class="form-group" style="margin-bottom:12px;">
+          <label>Question</label>
           <input type="text" class="form-control quiz-q-prompt" placeholder="Enter question (text or numbers)" required />
         </div>
         <div class="quiz-opt-grid">
@@ -3488,10 +3700,11 @@ async function renderQuizzesTab() {
 
       qWrap.appendChild(card);
       enhanceSelects(card);
+      enhanceNumberInputs(card);
       renumberQuestions();
     };
 
-    if (qWrap) addQuestionCard();
+    renumberQuestions();
     document.getElementById('addQuizQBtn')?.addEventListener('click', addQuestionCard);
 
     document.getElementById('createQuizForm')?.addEventListener('submit', async (e) => {
@@ -3688,7 +3901,7 @@ async function renderResultsTab(subMode = 'exams') {
         <form id="createExamForm" class="form-grid">
           <div class="form-group"><label>${escapeHtml(gLabel)}</label><select name="group_id" class="form-control" required>${gOpts}</select></div>
           <div class="form-group"><label>${escapeHtml(sLabel)}</label><select name="subject_id" class="form-control" required>${sOpts}</select></div>
-          <div class="form-group"><label>Title</label><input name="title" class="form-control" required /></div>
+          <div class="form-group"><label>Title</label><input name="title" class="form-control" placeholder="e.g. Mid-Term Examination" required /></div>
           <div class="form-group">
             <label>Exam Type</label>
             <select name="exam_type" class="form-control">
@@ -3712,7 +3925,7 @@ async function renderResultsTab(subMode = 'exams') {
         ? `<td>${
             ex.my_mark
               ? ex.my_mark.appeared && ex.my_mark.marks_obtained !== null
-                ? `<strong>${ex.my_mark.marks_obtained} / ${ex.max_marks}</strong> <span class="badge badge-success">${escapeHtml(ex.my_mark.gradeDisplay)}</span>`
+                ? `<strong>${ex.my_mark.marks_obtained} / ${ex.max_marks}</strong><span class="badge badge-success" style="margin-left:10px;">${escapeHtml(ex.my_mark.gradeDisplay)}</span>`
                 : '<span class="badge badge-danger">Absent</span>'
               : '<span class="muted">Pending</span>'
           }</td>`
@@ -3728,8 +3941,13 @@ async function renderResultsTab(subMode = 'exams') {
         ${
           canManage
             ? `<td>
-                 <button type="button" class="btn btn-secondary btn-sm enter-marks-btn" data-id="${ex.id}" data-gid="${ex.group_id}">Marks</button>
-                 <button type="button" class="btn btn-secondary btn-sm view-rank-btn" data-gid="${ex.group_id}">Rank List</button>
+                 <div class="row-action-wrap">
+                   <button type="button" class="card-text-link primary row-action-toggle">View</button>
+                   <div class="row-action-menu">
+                     <button type="button" class="row-action-item enter-marks-btn" data-id="${ex.id}" data-gid="${ex.group_id}">Enter Marks</button>
+                     <button type="button" class="row-action-item view-rank-btn" data-gid="${ex.group_id}">Rank List</button>
+                   </div>
+                 </div>
                </td>`
             : ''
         }
@@ -3754,7 +3972,7 @@ async function renderResultsTab(subMode = 'exams') {
               <td>${
                 ex.my_mark
                   ? ex.my_mark.appeared && ex.my_mark.marks_obtained !== null
-                    ? `<strong>${ex.my_mark.marks_obtained} / ${ex.max_marks}</strong> <span class="badge badge-success">${escapeHtml(ex.my_mark.gradeDisplay)}</span>`
+                    ? `<strong>${ex.my_mark.marks_obtained} / ${ex.max_marks}</strong><span class="badge badge-success" style="margin-left:10px;">${escapeHtml(ex.my_mark.gradeDisplay)}</span>`
                     : '<span class="badge badge-danger">Absent</span>'
                   : '<span class="muted">Pending</span>'
               }</td>
@@ -3774,7 +3992,7 @@ async function renderResultsTab(subMode = 'exams') {
       document.getElementById('viewContainer').innerHTML = `
         <div class="card">
           <div class="card-header"><h3>Student Result Card PDF</h3></div>
-          <div class="form-grid">
+          <div class="form-grid" style="align-items:start;">
             <div class="form-group">
               <label>Select Student</label>
               <select id="resCardStudentSel" class="form-control">${stuOpts || '<option value="">No students</option>'}</select>
@@ -3786,7 +4004,7 @@ async function renderResultsTab(subMode = 'exams') {
         </div>
         <div class="card">
           <div class="card-header"><h3>${escapeHtml(L('group', 'Group'))} Rank List</h3></div>
-          <div class="form-grid">
+          <div class="form-grid" style="align-items:start;">
             <div class="form-group">
               <label>Select ${escapeHtml(gLabel)}</label>
               <select id="resRankGroupSel" class="form-control">${gOpts || '<option value="">No groups</option>'}</select>
@@ -3835,7 +4053,7 @@ async function renderResultsTab(subMode = 'exams') {
                 <td>${escapeHtml(r.roll_number)}</td>
                 <td>${r.totalObtained} / ${r.totalMax}</td>
                 <td><span class="badge badge-info">${escapeHtml(r.display)}</span></td>
-                <td><a class="btn btn-secondary btn-sm" href="/api/results/report-card/${r.student_id}/pdf" target="_blank">Result Card PDF</a></td>
+                <td><a class="card-text-link primary" href="/api/results/report-card/${r.student_id}/pdf" target="_blank">Result Card PDF</a></td>
               </tr>`
             )
             .join('');
@@ -3861,7 +4079,7 @@ async function renderResultsTab(subMode = 'exams') {
             <h3>My Result Summary${myTotalMax > 0 ? ` (${myTotalObt} / ${myTotalMax} | ${myPct}%)` : ''}</h3>
             ${
               studentIdForCard
-                ? `<a class="btn btn-primary btn-sm" href="/api/results/report-card/${studentIdForCard}/pdf" target="_blank">Download Result Card PDF</a>`
+                ? `<a class="card-text-link primary" href="/api/results/report-card/${studentIdForCard}/pdf" target="_blank">Download Result Card PDF</a>`
                 : ''
             }
           </div>
@@ -3877,7 +4095,7 @@ async function renderResultsTab(subMode = 'exams') {
           <h3>Exams</h3>
           ${
             !canManage && studentIdForCard
-              ? `<a class="btn btn-primary btn-sm" href="/api/results/report-card/${studentIdForCard}/pdf" target="_blank">Download Result Card PDF</a>`
+              ? `<a class="card-text-link primary" href="/api/results/report-card/${studentIdForCard}/pdf" target="_blank">Download Result Card PDF</a>`
               : ''
           }
         </div>
@@ -3972,24 +4190,26 @@ async function renderMySalaryTab() {
   const items = res.items || [];
   const rows = items
     .map((s) => {
-      const reasonParts = [];
-      if ((s.absent_days || 0) > 0 && Number(s.deductions) > 0) {
-        reasonParts.push(`Absent on ${(s.absent_dates || []).join(', ')}`);
-      }
-      if (s.notes) reasonParts.push(s.notes);
-      const reasonHtml = reasonParts.length ? escapeHtml(reasonParts.join(' | ')) : '<span class="muted">None</span>';
+      const statusBadge = s.status === 'paid'
+        ? '<span class="badge badge-success">Paid</span>'
+        : '<span class="badge badge-warning">Pending</span>';
       return `
       <tr>
         <td><strong>${escapeHtml(s.month)}</strong></td>
-        <td>${s.absent_days || 0}</td>
         <td>INR ${Number(s.base_salary).toLocaleString('en-IN')}</td>
         <td>INR ${Number(s.bonus).toLocaleString('en-IN')}</td>
         <td>INR ${Number(s.deductions).toLocaleString('en-IN')}</td>
         <td><strong>INR ${Number(s.net_salary).toLocaleString('en-IN')}</strong></td>
-        <td>${reasonHtml}</td>
-        <td><span class="badge ${s.status === 'paid' ? 'badge-success' : 'badge-warn'}">${escapeHtml(s.status)}</span></td>
-        <td>${s.paid_date ? `${escapeHtml(s.paid_date)} (${escapeHtml(s.payment_method || '')})` : 'Pending'}</td>
-        <td><a class="btn btn-primary btn-sm" href="/api/salaries/${s.id}/slip/pdf" target="_blank">Slip PDF</a></td>
+        <td>${statusBadge}</td>
+        <td>
+          <div class="row-action-wrap">
+            <button type="button" class="card-text-link primary row-action-toggle">View</button>
+            <div class="row-action-menu">
+              <button type="button" class="row-action-item my-sal-info-btn" data-id="${s.id}">Info</button>
+              <a class="row-action-item" style="display:block;" href="/api/salaries/${s.id}/slip/pdf" target="_blank">Slip PDF</a>
+            </div>
+          </div>
+        </td>
       </tr>`;
     })
     .join('');
@@ -3999,12 +4219,37 @@ async function renderMySalaryTab() {
       <div class="card-header"><h3>Monthly Salary History</h3></div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Month</th><th>Absent Days</th><th>Base</th><th>Bonus</th><th>Deductions</th><th>Net Salary</th><th>Reason / Notes</th><th>Status</th><th>Paid On</th><th>Slip</th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="10" class="empty-state">No salary records yet.</td></tr>'}</tbody>
+          <thead><tr><th>Month</th><th>Base</th><th>Bonus</th><th>Deductions</th><th>Net Salary</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="7" class="empty-state">No salary records yet.</td></tr>'}</tbody>
         </table>
       </div>
     </div>
   `;
+
+  document.querySelectorAll('.my-sal-info-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const s = items.find((x) => String(x.id) === String(btn.dataset.id));
+      if (!s) return;
+      const reasonParts = [];
+      if ((s.absent_days || 0) > 0 && Number(s.deductions) > 0) {
+        reasonParts.push(`Absent on ${(s.absent_dates || []).join(', ')}`);
+      }
+      if (s.notes) reasonParts.push(s.notes);
+      openInfoModal('Salary Details', [
+        { label: 'Month', value: s.month },
+        { label: 'Status', value: s.status === 'paid' ? 'Paid' : 'Pending' },
+        { label: 'Base Salary', value: `INR ${Number(s.base_salary).toLocaleString('en-IN')}` },
+        { label: 'Bonus', value: `INR ${Number(s.bonus).toLocaleString('en-IN')}` },
+        { label: 'Deductions', value: `INR ${Number(s.deductions).toLocaleString('en-IN')}` },
+        { label: 'Net Salary', value: `INR ${Number(s.net_salary).toLocaleString('en-IN')}` },
+        { label: 'Absent Days', value: String(s.absent_days || 0) },
+        { label: 'Paid On', value: s.paid_date || 'Pending' },
+        { label: 'Payment Method', value: s.payment_method ? String(s.payment_method).toUpperCase() : 'N/A' },
+        { label: 'Reference No', value: s.reference_no || 'N/A' },
+        { label: 'Reason / Notes', value: reasonParts.length ? reasonParts.join(' | ') : 'None' },
+      ]);
+    });
+  });
 }
 
 async function renderFeesTab() {
@@ -4032,12 +4277,11 @@ async function renderFeesTab() {
       <div class="card">
         <div class="card-header">
           <h3>Assign Fee to ${escapeHtml(gLabel)}</h3>
-          <button type="button" id="sendFeeRemindBtn" class="btn btn-secondary btn-sm">Send Defaulter Reminders (${defaulters.length})</button>
         </div>
         <form id="assignFeeForm" class="form-grid">
           <div class="form-group"><label>${escapeHtml(gLabel)}</label><select name="group_id" class="form-control" required>${gOpts}</select></div>
           <div class="form-group"><label>Fee Title</label><input name="title" class="form-control" placeholder="e.g. Tuition Fee" required /></div>
-          <div class="form-group"><label>Amount (INR)</label><input name="total_amount" type="number" class="form-control" min="1" required /></div>
+          <div class="form-group"><label>Amount (INR)</label><input name="total_amount" type="number" class="form-control" value="1000" min="1" required /></div>
           <div class="form-group"><label>Discount (INR)</label><input name="discount_amount" type="number" class="form-control" value="0" min="0" /></div>
           <div class="form-group"><label>Due Date</label><input name="due_date" type="date" class="form-control" /></div>
           <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Assign Fee</button></div>
@@ -4061,9 +4305,12 @@ async function renderFeesTab() {
           <td>${pending}</td>
           <td><span class="badge ${badgeCls}">${escapeHtml(f.status)}</span></td>
           <td>
-            <div style="display:flex;gap:6px;">
-              ${canManage && pending > 0 ? `<button type="button" class="btn btn-primary btn-sm record-pay-btn" data-id="${f.id}" data-pending="${pending}">Pay</button>` : ''}
-              ${receiptId ? `<a class="btn btn-secondary btn-sm" href="/api/fees/receipts/${receiptId}/pdf" target="_blank">Receipt PDF</a>` : ''}
+            <div class="row-action-wrap">
+              <button type="button" class="card-text-link primary row-action-toggle">View</button>
+              <div class="row-action-menu">
+                ${canManage && pending > 0 ? `<button type="button" class="row-action-item record-pay-btn" data-id="${f.id}" data-pending="${pending}">Pay</button>` : ''}
+                ${receiptId ? `<a class="row-action-item" style="display:block;" href="/api/fees/receipts/${receiptId}/pdf" target="_blank">Receipt PDF</a>` : ''}
+              </div>
             </div>
           </td>
         </tr>`;
@@ -4081,7 +4328,7 @@ async function renderFeesTab() {
           <td>${d.paid_amount ?? 0}</td>
           <td><span class="badge badge-danger">${pending}</span></td>
           <td>${d.due_date ? escapeHtml(String(d.due_date).slice(0, 10)) : 'N/A'}</td>
-          <td><button type="button" class="btn btn-primary btn-sm record-pay-btn" data-id="${d.id}" data-pending="${pending}">Pay</button></td>
+          <td><button type="button" class="card-text-link primary record-pay-btn" data-id="${d.id}" data-pending="${pending}">Pay</button></td>
         </tr>`;
     })
     .join('');
@@ -4095,7 +4342,7 @@ async function renderFeesTab() {
         <td><span class="badge badge-info" style="text-transform:capitalize;">${escapeHtml(st.period)}</span></td>
         <td>INR ${st.amount}</td>
         <td>${st.due_date ? escapeHtml(String(st.due_date).slice(0, 10)) : 'N/A'}</td>
-        <td><button type="button" class="btn btn-secondary btn-sm use-fee-struct-btn" data-gid="${st.group_id || ''}" data-title="${escapeHtml(st.title)}" data-amount="${st.amount}" data-due="${escapeHtml(st.due_date || '')}">Use in Assign</button></td>
+        <td><button type="button" class="card-text-link primary use-fee-struct-btn" data-gid="${st.group_id || ''}" data-title="${escapeHtml(st.title)}" data-amount="${st.amount}" data-due="${escapeHtml(st.due_date || '')}">Use in Assign</button></td>
       </tr>`
     )
     .join('');
@@ -4111,16 +4358,16 @@ async function renderFeesTab() {
       <tr>
         <td><strong>${escapeHtml(s.month)}</strong></td>
         <td>${escapeHtml(s.teacher?.name || '')}</td>
-        <td>${s.absent_days || 0}</td>
-        <td>INR ${Number(s.base_salary).toLocaleString('en-IN')}</td>
-        <td>INR ${Number(s.bonus).toLocaleString('en-IN')}</td>
-        <td>INR ${Number(s.deductions).toLocaleString('en-IN')}</td>
         <td><strong>INR ${Number(s.net_salary).toLocaleString('en-IN')}</strong></td>
         <td><span class="badge ${s.status === 'paid' ? 'badge-success' : 'badge-warn'}">${escapeHtml(s.status)}</span></td>
         <td>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            ${s.status !== 'paid' ? `<button type="button" class="btn btn-primary btn-sm pay-sal-btn" data-id="${s.id}" data-name="${escapeHtml(s.teacher?.name || '')}" data-net="${s.net_salary}">Mark Paid</button>` : ''}
-            <a class="btn btn-secondary btn-sm" href="/api/salaries/${s.id}/slip/pdf" target="_blank">Slip PDF</a>
+          <div class="row-action-wrap">
+            <button type="button" class="card-text-link primary row-action-toggle">View</button>
+            <div class="row-action-menu">
+              <button type="button" class="row-action-item sal-info-btn" data-id="${s.id}">Info</button>
+              ${s.status !== 'paid' ? `<button type="button" class="row-action-item pay-sal-btn" data-id="${s.id}" data-name="${escapeHtml(s.teacher?.name || '')}" data-net="${s.net_salary}">Mark Paid</button>` : ''}
+              <a class="row-action-item" style="display:block;" href="/api/salaries/${s.id}/slip/pdf" target="_blank">Slip PDF</a>
+            </div>
           </div>
         </td>
       </tr>`
@@ -4158,7 +4405,7 @@ async function renderFeesTab() {
                      <option value="session">Session</option>
                    </select>
                  </div>
-                 <div class="form-group"><label>Amount (INR)</label><input name="amount" type="number" class="form-control" min="1" required /></div>
+                 <div class="form-group"><label>Amount (INR)</label><input name="amount" type="number" class="form-control" value="1000" min="1" required /></div>
                  <div class="form-group"><label>Due Date</label><input name="due_date" type="date" class="form-control" /></div>
                  <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Save Structure</button></div>
                </form>
@@ -4180,7 +4427,7 @@ async function renderFeesTab() {
         ? `<div id="feeDefaultersPane" class="card" style="display:${subTab === 'defaulters' ? 'block' : 'none'};">
              <div class="card-header">
                <h3>Fee Defaulters</h3>
-               <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('sendFeeRemindBtn')?.click()">Send Reminders (${defaulters.length})</button>
+               <button type="button" id="sendFeeRemindBtn" class="card-text-link primary">Send Reminders (${defaulters.length})</button>
              </div>
              <div class="table-wrap">
                <table>
@@ -4214,20 +4461,20 @@ async function renderFeesTab() {
         ? `<div id="feeSalaryPane" style="display:${subTab === 'salary' ? 'block' : 'none'};">
              <div class="card">
                <div class="card-header"><h3>Set or Update Teacher Salary</h3></div>
-               <form id="upsertSalaryForm" class="form-grid">
+               <form id="upsertSalaryForm" class="form-grid" style="align-items:start;">
                  <div class="form-group"><label>Teacher</label><select id="salTeacherSel" name="teacher_id" class="form-control" required>${salTeacherOpts}</select></div>
                  <div class="form-group"><label>Month</label><input id="salMonthInp" name="month" type="month" class="form-control" value="${curMonth}" required /></div>
-                 <div class="form-group"><label>Base Salary (INR)</label><input id="salBaseInp" name="base_salary" type="number" class="form-control" min="0" required /></div>
+                 <div class="form-group"><label>Base Salary (INR)</label><input id="salBaseInp" name="base_salary" type="number" class="form-control" value="30000" min="0" required /></div>
                  <div class="form-group"><label>Bonus (INR)</label><input name="bonus" type="number" class="form-control" value="0" min="0" /></div>
                  <div class="form-group">
-                   <label>Deductions (INR)</label>
-                   <div style="display:flex;gap:6px;align-items:center;">
-                     <input id="salDeductInp" name="deductions" type="number" class="form-control" value="0" min="0" />
-                     <button type="button" id="salCalcDeductBtn" class="btn btn-secondary btn-sm" style="white-space:nowrap;">Auto</button>
+                   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                     <label style="margin-bottom:0;">Deductions (INR)</label>
+                     <button type="button" id="salCalcDeductBtn" class="card-text-link primary" style="font-size:12px;">Auto</button>
                    </div>
-                   <div id="salDeductInfo" class="muted" style="font-size:12px;margin-top:4px;"></div>
+                   <input id="salDeductInp" name="deductions" type="number" class="form-control" value="0" min="0" />
+                   <div id="salDeductInfo" class="muted" style="font-size:12px;margin-top:4px;white-space:nowrap;overflow:visible;"></div>
                  </div>
-                 <div class="form-group"><label>Notes</label><input name="notes" class="form-control" placeholder="Optional note" /></div>
+                 <div class="form-group" style="grid-column:span 2;"><label>Notes</label><input name="notes" class="form-control" placeholder="Optional note" /></div>
                  <div class="form-group" style="grid-column:1 / -1;"><button type="submit" class="btn btn-primary">Save Salary</button></div>
                </form>
              </div>
@@ -4235,8 +4482,8 @@ async function renderFeesTab() {
                <div class="card-header"><h3>Teacher Salary Records</h3></div>
                <div class="table-wrap">
                  <table>
-                   <thead><tr><th>Month</th><th>Teacher</th><th>Absent Days</th><th>Base</th><th>Bonus</th><th>Deductions</th><th>Net Salary</th><th>Status</th><th>Action</th></tr></thead>
-                   <tbody>${salRows || '<tr><td colspan="9" class="empty-state">No salary records yet.</td></tr>'}</tbody>
+                   <thead><tr><th>Month</th><th>Teacher</th><th>Net Salary</th><th>Status</th><th>Action</th></tr></thead>
+                   <tbody>${salRows || '<tr><td colspan="5" class="empty-state">No salary records yet.</td></tr>'}</tbody>
                  </table>
                </div>
              </div>
@@ -4244,6 +4491,24 @@ async function renderFeesTab() {
         : ''
     }
   `;
+
+  document.querySelectorAll('.sal-info-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const s = salaries.find((x) => x.id === Number(btn.dataset.id));
+      if (!s) return;
+      openInfoModal('Salary Details', [
+        { label: 'Month', value: s.month },
+        { label: 'Teacher', value: s.teacher?.name || 'N/A' },
+        { label: 'Absent Days', value: String(s.absent_days || 0) },
+        { label: 'Base Salary', value: `INR ${Number(s.base_salary).toLocaleString('en-IN')}` },
+        { label: 'Bonus', value: `INR ${Number(s.bonus).toLocaleString('en-IN')}` },
+        { label: 'Deductions', value: `INR ${Number(s.deductions).toLocaleString('en-IN')}` },
+        { label: 'Net Salary', value: `INR ${Number(s.net_salary).toLocaleString('en-IN')}` },
+        { label: 'Status', value: s.status },
+        { label: 'Notes', value: s.notes || 'N/A' },
+      ]);
+    });
+  });
 
   document.querySelectorAll('[data-fee-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -4276,7 +4541,9 @@ async function renderFeesTab() {
       const res = await apiRequest(`/api/salaries/calculate-deduction?teacher_id=${encodeURIComponent(tid)}&month=${encodeURIComponent(month)}&base_salary=${encodeURIComponent(base)}`);
       if (fillInput && dedEl) dedEl.value = res.suggested_deduction;
       if (infoEl) {
-        infoEl.textContent = `${res.absent_days} absent day(s) of ${res.working_days_in_month} working days (INR ${res.per_day}/day)`;
+        const msg = `${res.absent_days} absent day(s) of ${res.working_days_in_month} working days (INR ${res.per_day}/day)`;
+        infoEl.textContent = msg;
+        infoEl.title = msg;
       }
     } catch {
       if (infoEl) infoEl.textContent = '';
@@ -4317,7 +4584,7 @@ async function renderFeesTab() {
           </div>
           <div class="form-group"><label>Reference No</label><input name="reference_no" class="form-control" placeholder="Transaction or reference ID" /></div>
           <div class="modal-actions">
-            <button type="button" id="cancelPaySal" class="btn btn-secondary">Cancel</button>
+            <button type="button" id="cancelPaySal" class="btn btn-accent">Cancel</button>
             <button type="submit" class="btn btn-primary">Confirm Payment</button>
           </div>
         </form>`
@@ -4408,10 +4675,10 @@ async function renderFeesTab() {
                 <option value="online">Online</option>
               </select>
             </div>
-            <div class="form-group"><label>Reference No (optional)</label><input name="reference_no" class="form-control" /></div>
+            <div class="form-group"><label>Reference No (optional)</label><input name="reference_no" class="form-control" placeholder="e.g. TXN123456" /></div>
             <div class="form-group" style="grid-column:1 / -1;">
               <div class="modal-actions">
-                <button type="button" id="cancelPayBtn" class="btn btn-secondary">Cancel</button>
+                <button type="button" id="cancelPayBtn" class="btn btn-accent">Cancel</button>
                 <button type="submit" class="btn btn-primary">Record Payment</button>
               </div>
             </div>
@@ -4462,64 +4729,85 @@ async function renderCertificatesTab(subMode = 'issue') {
   const tplCard = canTemplate
     ? `
       <div class="card">
-        <div class="card-header"><h3>Create Certificate Template (With Exact Coordinates)</h3></div>
+        <div class="card-header"><h3>Create Template</h3></div>
         <form id="createTplForm" class="form-grid">
           <div class="form-group"><label>Template Name</label><input name="name" class="form-control" placeholder="e.g. Course Completion" required /></div>
-          <div class="form-group"><label>Background Image (Optional, uses default if blank)</label><input name="background_image" type="file" accept="image/png,image/jpeg" class="form-control" /></div>
-          <div class="form-group" data-cert-section="signature"><label>Signature Image (PNG/JPG)</label><input name="signature" type="file" accept="image/png,image/jpeg" class="form-control" /></div>
+          <div class="form-group"><label>Background Image (Optional)</label><input name="background_image" type="file" accept="image/png,image/jpeg" class="form-control" /></div>
+          <div class="form-group"><label>Signature Image (Optional)</label><input name="signature" type="file" accept="image/png,image/jpeg" class="form-control" /></div>
           <div class="form-group"><label>Min Attendance %</label><input name="min_attendance_pct" type="number" class="form-control" value="75" min="0" max="100" /></div>
           <div class="form-group"><label>Min Marks %</label><input name="min_marks_pct" type="number" class="form-control" value="40" min="0" max="100" /></div>
-          <div class="form-group" style="grid-column:1 / -1;">
-            <label>Fields to Show on Certificate (tick what you want to include)</label>
-            <div class="day-pills">
-              <label class="day-pill"><input type="checkbox" class="cert-field-toggle" data-field="title" checked /><span>Title</span></label>
-              <label class="day-pill"><input type="checkbox" class="cert-field-toggle" data-field="studentName" checked /><span>Student Name</span></label>
-              <label class="day-pill"><input type="checkbox" class="cert-field-toggle" data-field="body" checked /><span>Body Text</span></label>
-              <label class="day-pill"><input type="checkbox" class="cert-field-toggle" data-field="issueDate" checked /><span>Date</span></label>
-              <label class="day-pill"><input type="checkbox" class="cert-field-toggle" data-field="certId" checked /><span>Certificate ID</span></label>
-              <label class="day-pill"><input type="checkbox" class="cert-field-toggle" data-field="signature" checked /><span>Signature</span></label>
-              <label class="day-pill"><input type="checkbox" class="cert-field-toggle" data-field="qr" checked /><span>QR Code</span></label>
-              <div id="simpleTextPill" class="day-pill" style="gap:6px;">
-                <span>Simple Text</span>
-                <button type="button" id="simpleTextDec" class="btn btn-secondary btn-sm" style="padding:2px 8px;">-</button>
-                <strong id="simpleTextCount">0</strong>
-                <button type="button" id="simpleTextInc" class="btn btn-secondary btn-sm" style="padding:2px 8px;">+</button>
-              </div>
-            </div>
-          </div>
-          <div class="form-group" data-cert-section="body" style="grid-column:1 / -1;"><label>Body Text (Placeholders: {{student_name}}, {{course_title}}, {{issue_date}}, {{cert_id}})</label><input name="body_text" class="form-control" value="This is to certify that {{student_name}} has successfully completed {{course_title}}." /></div>
-          <div class="form-group" data-cert-section="title"><label>Title (X, Y, Size pt)</label><div style="display:flex;gap:6px;"><input id="posTitleX" type="number" class="form-control" value="${defPos.title.x}" title="X" /><input id="posTitleY" type="number" class="form-control" value="${defPos.title.y}" title="Y" /><input id="posTitleSize" type="number" class="form-control" min="8" max="72" value="${defPos.title.fontSize}" title="Font Size (pt)" /></div></div>
-          <div class="form-group" data-cert-section="studentName"><label>Student Name (X, Y, Size pt)</label><div style="display:flex;gap:6px;"><input id="posNameX" type="number" class="form-control" value="${defPos.studentName.x}" title="X" /><input id="posNameY" type="number" class="form-control" value="${defPos.studentName.y}" title="Y" /><input id="posNameSize" type="number" class="form-control" min="8" max="72" value="${defPos.studentName.fontSize}" title="Font Size (pt)" /></div></div>
-          <div class="form-group" data-cert-section="body"><label>Body Text (X, Y, Size pt)</label><div style="display:flex;gap:6px;"><input id="posBodyX" type="number" class="form-control" value="${defPos.body.x}" title="X" /><input id="posBodyY" type="number" class="form-control" value="${defPos.body.y}" title="Y" /><input id="posBodySize" type="number" class="form-control" min="8" max="48" value="${defPos.body.fontSize}" title="Font Size (pt)" /></div></div>
-          <div class="form-group" data-cert-section="issueDate"><label>Date (X, Y, Size pt)</label><div style="display:flex;gap:6px;"><input id="posDateX" type="number" class="form-control" value="${defPos.issueDate.x}" title="X" /><input id="posDateY" type="number" class="form-control" value="${defPos.issueDate.y}" title="Y" /><input id="posDateSize" type="number" class="form-control" min="8" max="48" value="${defPos.issueDate.fontSize}" title="Font Size (pt)" /></div></div>
-          <div class="form-group" data-cert-section="certId"><label>Certificate ID (X, Y, Size pt)</label><div style="display:flex;gap:6px;"><input id="posCertIdX" type="number" class="form-control" value="${defPos.certId?.x ?? 421}" title="X" /><input id="posCertIdY" type="number" class="form-control" value="${defPos.certId?.y ?? 482}" title="Y" /><input id="posCertIdSize" type="number" class="form-control" min="8" max="36" value="${defPos.certId?.fontSize ?? 11}" title="Font Size (pt)" /></div></div>
-          <div class="form-group" data-cert-section="signature"><label>Signature (X, Y)</label><div style="display:flex;gap:6px;"><input id="posSigX" type="number" class="form-control" value="${defPos.signature.x}" title="X" /><input id="posSigY" type="number" class="form-control" value="${defPos.signature.y}" title="Y" /></div></div>
-          <div class="form-group" data-cert-section="signature"><label>Signature Size (W, H px)</label><div style="display:flex;gap:6px;"><input id="posSigW" type="number" class="form-control" min="30" max="400" value="${defPos.signature.width}" title="Width" /><input id="posSigH" type="number" class="form-control" min="20" max="250" value="${defPos.signature.height}" title="Height" /></div></div>
-          <div class="form-group" data-cert-section="qr"><label>QR Code (X, Y, Size px)</label><div style="display:flex;gap:6px;"><input id="posQrX" type="number" class="form-control" value="${defPos.qr.x}" title="X" /><input id="posQrY" type="number" class="form-control" value="${defPos.qr.y}" title="Y" /><input id="posQrSize" type="number" class="form-control" min="40" max="200" value="${defPos.qr.size}" title="QR Size" /></div></div>
-          <div id="simpleTextInputsWrap" style="grid-column:1 / -1;display:flex;flex-direction:column;gap:10px;"></div>
-          <div class="form-group" style="grid-column:1 / -1;">
-            <label>Visual Placement Preview (842 &times; 595) &mdash; Select a field, then click on the canvas to place it</label>
-            <div id="certFieldTabs" class="sub-tabs" style="margin-bottom:8px;">
-              <button type="button" class="sub-tab-btn active" data-cert-field="title">Title</button>
-              <button type="button" class="sub-tab-btn" data-cert-field="studentName">Student Name</button>
-              <button type="button" class="sub-tab-btn" data-cert-field="body">Body Text</button>
-              <button type="button" class="sub-tab-btn" data-cert-field="issueDate">Date</button>
-              <button type="button" class="sub-tab-btn" data-cert-field="certId">Cert ID</button>
-              <button type="button" class="sub-tab-btn" data-cert-field="signature">Signature</button>
-              <button type="button" class="sub-tab-btn" data-cert-field="qr">QR Code</button>
-            </div>
-            <div id="certPreviewBox" class="cert-preview-box" style="background-image:url('/images/default-certificate-bg.jpg');background-size:100% 100%;background-position:center;">
-              <div id="certMarker_title" class="cert-marker">Title</div>
-              <div id="certMarker_studentName" class="cert-marker">Student Name</div>
-              <div id="certMarker_body" class="cert-marker">This is to certify that...</div>
-              <div id="certMarker_issueDate" class="cert-marker">2026-12-09</div>
-              <div id="certMarker_certId" class="cert-marker">CERT-2026-XXXXXX</div>
-              <div id="certMarker_signature" class="cert-marker">Signature</div>
-              <div id="certMarker_qr" class="cert-marker">QR Code</div>
-            </div>
-          </div>
-          <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Save Template</button></div>
+          <div class="form-group" style="grid-column:1 / -1;"><button type="submit" class="btn btn-primary">Create Template</button></div>
         </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>Edit Template Fields</h3></div>
+        ${
+          templates.length
+            ? `<form id="editTplFieldsForm" class="form-grid">
+                <div class="form-group" style="grid-column:1 / -1;"><div style="max-width:300px;"><label>Select Template</label><select id="editFieldsTplSelect" class="form-control">${tplOpts}</select></div></div>
+                <div class="form-group" style="grid-column:1 / -1;">
+                  <label>Fields to Show on Certificate (tick what you want to include)</label>
+                  <div class="role-check-group">
+                    <label class="role-check-pill"><input type="checkbox" class="cert-field-toggle" data-field="title" checked /><span>Title</span></label>
+                    <label class="role-check-pill"><input type="checkbox" class="cert-field-toggle" data-field="studentName" checked /><span>Student Name</span></label>
+                    <label class="role-check-pill"><input type="checkbox" class="cert-field-toggle" data-field="body" checked /><span>Body Text</span></label>
+                    <label class="role-check-pill"><input type="checkbox" class="cert-field-toggle" data-field="issueDate" checked /><span>Date</span></label>
+                    <label class="role-check-pill"><input type="checkbox" class="cert-field-toggle" data-field="certId" checked /><span>Certificate ID</span></label>
+                    <label class="role-check-pill"><input type="checkbox" class="cert-field-toggle" data-field="signature" checked /><span>Signature</span></label>
+                    <label class="role-check-pill"><input type="checkbox" class="cert-field-toggle" data-field="qr" checked /><span>QR Code</span></label>
+                    <div style="display:inline-flex;align-items:center;gap:8px;">
+                      <label class="role-check-pill"><input type="checkbox" id="simpleTextToggle" /><span>Simple Text</span></label>
+                      <span id="simpleTextNumWrap" style="display:none;"><input type="number" id="simpleTextNumInput" class="form-control" min="1" max="10" value="1" style="width:72px;padding:6px 8px;" /></span>
+                    </div>
+                  </div>
+                </div>
+                <div class="form-group" data-cert-section="body" style="grid-column:1 / -1;"><label>Body Text (Placeholders: {{student_name}}, {{course_title}}, {{issue_date}}, {{cert_id}})</label><input id="editFieldsBodyText" class="form-control" value="This is to certify that {{student_name}} has successfully completed {{course_title}}." /></div>
+                <div id="simpleTextInputsWrap" style="grid-column:1 / -1;display:none;flex-direction:column;gap:12px;margin-bottom:16px;"></div>
+                <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Save Fields</button></div>
+              </form>`
+            : '<div class="empty-state">Create a template above first to edit its fields.</div>'
+        }
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>Edit Template Canvas</h3></div>
+        ${
+          templates.length
+            ? `<form id="editTplCanvasForm" class="form-grid">
+                <div class="form-group" style="grid-column:1 / -1;"><div style="max-width:300px;"><label>Select Template</label><select id="editCanvasTplSelect" class="form-control">${tplOpts}</select></div></div>
+                <div class="form-group" data-cert-section="title"><label>Title (X, Y, Size pt)</label><div style="display:flex;gap:6px;"><input id="posTitleX" type="number" class="form-control" value="${defPos.title.x}" title="X" /><input id="posTitleY" type="number" class="form-control" value="${defPos.title.y}" title="Y" /><input id="posTitleSize" type="number" class="form-control" min="8" max="72" value="${defPos.title.fontSize}" title="Font Size (pt)" /></div></div>
+                <div class="form-group" data-cert-section="studentName"><label>Student Name (X, Y, Size pt)</label><div style="display:flex;gap:6px;"><input id="posNameX" type="number" class="form-control" value="${defPos.studentName.x}" title="X" /><input id="posNameY" type="number" class="form-control" value="${defPos.studentName.y}" title="Y" /><input id="posNameSize" type="number" class="form-control" min="8" max="72" value="${defPos.studentName.fontSize}" title="Font Size (pt)" /></div></div>
+                <div class="form-group" data-cert-section="body"><label>Body Text (X, Y, Size pt)</label><div style="display:flex;gap:6px;"><input id="posBodyX" type="number" class="form-control" value="${defPos.body.x}" title="X" /><input id="posBodyY" type="number" class="form-control" value="${defPos.body.y}" title="Y" /><input id="posBodySize" type="number" class="form-control" min="8" max="48" value="${defPos.body.fontSize}" title="Font Size (pt)" /></div></div>
+                <div class="form-group" data-cert-section="issueDate"><label>Date (X, Y, Size pt)</label><div style="display:flex;gap:6px;"><input id="posDateX" type="number" class="form-control" value="${defPos.issueDate.x}" title="X" /><input id="posDateY" type="number" class="form-control" value="${defPos.issueDate.y}" title="Y" /><input id="posDateSize" type="number" class="form-control" min="8" max="48" value="${defPos.issueDate.fontSize}" title="Font Size (pt)" /></div></div>
+                <div class="form-group" data-cert-section="certId"><label>Certificate ID (X, Y, Size pt)</label><div style="display:flex;gap:6px;"><input id="posCertIdX" type="number" class="form-control" value="${defPos.certId?.x ?? 421}" title="X" /><input id="posCertIdY" type="number" class="form-control" value="${defPos.certId?.y ?? 482}" title="Y" /><input id="posCertIdSize" type="number" class="form-control" min="8" max="36" value="${defPos.certId?.fontSize ?? 11}" title="Font Size (pt)" /></div></div>
+                <div class="form-group" data-cert-section="signature"><label>Signature (X, Y, Size px)</label><div style="display:flex;gap:6px;"><input id="posSigX" type="number" class="form-control" value="${defPos.signature.x}" title="X" /><input id="posSigY" type="number" class="form-control" value="${defPos.signature.y}" title="Y" /><input id="posSigSize" type="number" class="form-control" min="30" max="400" value="${defPos.signature.width}" title="Size (px)" /></div></div>
+                <div class="form-group" data-cert-section="qr"><label>QR Code (X, Y, Size px)</label><div style="display:flex;gap:6px;"><input id="posQrX" type="number" class="form-control" value="${defPos.qr.x}" title="X" /><input id="posQrY" type="number" class="form-control" value="${defPos.qr.y}" title="Y" /><input id="posQrSize" type="number" class="form-control" min="40" max="200" value="${defPos.qr.size}" title="QR Size" /></div></div>
+                <div class="form-group" style="grid-column:1 / -1;">
+                  <label>Visual Placement Preview (842 &times; 595) &mdash; Select a field, then click on the canvas to place it</label>
+                  <div id="certFieldTabs" class="sub-tabs" style="margin-bottom:8px;">
+                    <button type="button" class="sub-tab-btn active" data-cert-field="title">Title</button>
+                    <button type="button" class="sub-tab-btn" data-cert-field="studentName">Student Name</button>
+                    <button type="button" class="sub-tab-btn" data-cert-field="body">Body Text</button>
+                    <button type="button" class="sub-tab-btn" data-cert-field="issueDate">Date</button>
+                    <button type="button" class="sub-tab-btn" data-cert-field="certId">Cert ID</button>
+                    <button type="button" class="sub-tab-btn" data-cert-field="signature">Signature</button>
+                    <button type="button" class="sub-tab-btn" data-cert-field="qr">QR Code</button>
+                  </div>
+                  <div id="certPreviewBox" class="cert-preview-box" style="background-image:url('/images/default-certificate-bg.jpg');background-size:100% 100%;background-position:center;">
+                    <div id="certMarker_title" class="cert-marker">Title</div>
+                    <div id="certMarker_studentName" class="cert-marker">Student Name</div>
+                    <div id="certMarker_body" class="cert-marker">This is to certify that...</div>
+                    <div id="certMarker_issueDate" class="cert-marker">2026-12-09</div>
+                    <div id="certMarker_certId" class="cert-marker">CERT-2026-XXXXXX</div>
+                    <div id="certMarker_signature" class="cert-marker">Signature</div>
+                    <div id="certMarker_qr" class="cert-marker">QR Code</div>
+                  </div>
+                </div>
+                <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Save Canvas</button></div>
+              </form>`
+            : '<div class="empty-state">Create a template above first to edit its canvas.</div>'
+        }
       </div>
     `
     : '';
@@ -4529,7 +4817,7 @@ async function renderCertificatesTab(subMode = 'issue') {
       <div class="card">
         <div class="card-header">
           <h3>${canApprove ? 'Issue Certificate' : 'Request Certificate'}</h3>
-          ${canApprove ? `<button type="button" id="openBulkCertBtn" class="btn btn-secondary btn-sm">Bulk Generate (100+)</button>` : ''}
+          ${canApprove ? `<button type="button" id="openBulkCertBtn" class="card-text-link primary">Bulk Generate (100+)</button>` : ''}
         </div>
         <form id="issueCertForm" class="form-grid">
           <div class="form-group"><label>Template</label><select id="issueTplSelect" name="template_id" class="form-control" required>${tplOpts}</select></div>
@@ -4555,12 +4843,15 @@ async function renderCertificatesTab(subMode = 'issue') {
           <td>${escapeHtml(c.issue_date)}</td>
           <td><span class="badge ${badgeCls}">${escapeHtml(c.status)}</span></td>
           <td>
-            <div style="display:flex;gap:6px;">
-              ${c.status === 'approved' ? `<a class="btn btn-primary btn-sm" href="/api/certificates/${c.id}/pdf" target="_blank">PDF</a>` : ''}
-              ${c.status === 'approved' ? `<button type="button" class="btn btn-secondary btn-sm print-cert-btn" data-url="/api/certificates/${c.id}/pdf">Print</button>` : ''}
-              ${c.status === 'approved' ? `<a class="btn btn-secondary btn-sm" href="/verify/${encodeURIComponent(c.cert_id)}" target="_blank">Verify</a>` : ''}
-              ${canApprove && c.status === 'requested' ? `<button type="button" class="btn btn-primary btn-sm approve-cert-btn" data-id="${c.id}">Approve</button>` : ''}
-              ${canApprove && c.status === 'approved' ? `<button type="button" class="btn btn-secondary btn-sm reissue-cert-btn" data-id="${c.id}">Re-issue (${c.reissue_count})</button>` : ''}
+            <div class="row-action-wrap">
+              <button type="button" class="card-text-link primary row-action-toggle">View</button>
+              <div class="row-action-menu">
+                ${c.status === 'approved' ? `<a class="row-action-item" style="display:block;" href="/api/certificates/${c.id}/pdf" target="_blank">Download PDF</a>` : ''}
+                ${c.status === 'approved' ? `<button type="button" class="row-action-item print-cert-btn" data-url="/api/certificates/${c.id}/pdf">Print</button>` : ''}
+                ${c.status === 'approved' ? `<a class="row-action-item" style="display:block;" href="/verify/${encodeURIComponent(c.cert_id)}" target="_blank">Verify QR</a>` : ''}
+                ${canApprove && c.status === 'requested' ? `<button type="button" class="row-action-item approve-cert-btn" data-id="${c.id}">Approve</button>` : ''}
+                ${canApprove && c.status === 'approved' ? `<button type="button" class="row-action-item reissue-cert-btn" data-id="${c.id}">Re-issue (${c.reissue_count})</button>` : ''}
+              </div>
             </div>
           </td>
         </tr>`;
@@ -4595,7 +4886,7 @@ async function renderCertificatesTab(subMode = 'issue') {
       body: { x: 'posBodyX', y: 'posBodyY', size: 'posBodySize', marker: 'certMarker_body', kind: 'text' },
       issueDate: { x: 'posDateX', y: 'posDateY', size: 'posDateSize', marker: 'certMarker_issueDate', kind: 'text' },
       certId: { x: 'posCertIdX', y: 'posCertIdY', size: 'posCertIdSize', marker: 'certMarker_certId', kind: 'text' },
-      signature: { x: 'posSigX', y: 'posSigY', w: 'posSigW', h: 'posSigH', marker: 'certMarker_signature', kind: 'box' },
+      signature: { x: 'posSigX', y: 'posSigY', size: 'posSigSize', marker: 'certMarker_signature', kind: 'box' },
       qr: { x: 'posQrX', y: 'posQrY', size: 'posQrSize', marker: 'certMarker_qr', kind: 'square' },
     };
 
@@ -4649,8 +4940,8 @@ async function renderCertificatesTab(subMode = 'issue') {
           marker.style.padding = `${Math.max(2, Math.round(3 * scale))}px ${Math.max(6, Math.round(8 * scale))}px`;
           marker.style.transform = 'translate(-50%, -50%)';
         } else if (cfg.kind === 'box') {
-          const w = Number(document.getElementById(cfg.w)?.value || 140);
-          const h = Number(document.getElementById(cfg.h)?.value || 55);
+          const w = Number(document.getElementById(cfg.size)?.value || 145);
+          const h = Math.round(w * ((defPos.signature.height || 55) / (defPos.signature.width || 145)));
           marker.style.width = `${Math.min(60, Math.max(4, (w / 842) * 100))}%`;
           marker.style.height = `${Math.min(50, Math.max(4, (h / 595) * 100))}%`;
           marker.style.display = isFieldEnabled(key) ? 'inline-flex' : 'none';
@@ -4698,12 +4989,13 @@ async function renderCertificatesTab(subMode = 'issue') {
       if (pillEl) pillEl.classList.toggle('active', customTexts.length > 0);
 
       if (wrap) {
+        wrap.style.display = customTexts.length > 0 ? 'flex' : 'none';
         wrap.innerHTML = customTexts
           .map(
             (ct, idx) => `
-          <div class="form-grid" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px;">
-            <div class="form-group"><label>Text ${idx + 1}</label><input type="text" class="form-control ct-text" data-idx="${idx}" value="${escapeHtml(ct.text)}" placeholder="Enter custom text" /></div>
-            <div class="form-group"><label>Text ${idx + 1} (X, Y, Size pt)</label>
+          <div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;">
+            <div class="form-group" style="flex:1;min-width:220px;margin-bottom:0;"><label>Text ${idx + 1}</label><input type="text" class="form-control ct-text" data-idx="${idx}" value="${escapeHtml(ct.text)}" placeholder="Enter custom text" /></div>
+            <div class="form-group" style="width:calc((100% - 48px) / 4);min-width:220px;flex-shrink:0;margin-bottom:0;"><label>Text ${idx + 1} (X, Y, Size pt)</label>
               <div style="display:flex;gap:6px;">
                 <input type="number" class="form-control ct-x" data-idx="${idx}" value="${ct.x}" title="X" />
                 <input type="number" class="form-control ct-y" data-idx="${idx}" value="${ct.y}" title="Y" />
@@ -4713,6 +5005,7 @@ async function renderCertificatesTab(subMode = 'issue') {
           </div>`
           )
           .join('');
+        enhanceNumberInputs(wrap);
       }
 
       document.querySelectorAll('.ct-tab-btn').forEach((el) => el.remove());
@@ -4769,30 +5062,44 @@ async function renderCertificatesTab(subMode = 'issue') {
       syncCertMarkers();
     };
 
-    document.getElementById('simpleTextInc')?.addEventListener('click', () => {
-      const idx = customTexts.length;
+    const setCustomTextCount = (targetCount) => {
+      const n = Math.max(0, Math.min(10, Number(targetCount) || 0));
       const defaultYs = [75, 175, 360, 410, 455];
-      customTexts.push({
-        text: `Text ${idx + 1}`,
-        x: 421,
-        y: defaultYs[idx % defaultYs.length],
-        fontSize: 15,
-        color: '#0f172a',
-      });
-      activeCertField = `custom_${idx}`;
-      renderCustomTexts();
-      document.querySelectorAll('[data-cert-field]').forEach((b) => b.classList.toggle('active', b.dataset.certField === activeCertField));
-    });
-
-    document.getElementById('simpleTextDec')?.addEventListener('click', () => {
-      if (customTexts.length === 0) return;
-      customTexts.pop();
-      if (activeCertField.startsWith('custom_')) {
-        const idx = Number(activeCertField.split('_')[1]);
-        if (idx >= customTexts.length) activeCertField = 'title';
+      while (customTexts.length < n) {
+        const idx = customTexts.length;
+        customTexts.push({
+          text: `Text ${idx + 1}`,
+          x: 421,
+          y: defaultYs[idx % defaultYs.length],
+          fontSize: 15,
+          color: '#0f172a',
+        });
       }
+      while (customTexts.length > n) customTexts.pop();
+      if (n > 0) activeCertField = `custom_${n - 1}`;
+      else if (activeCertField.startsWith('custom_')) activeCertField = 'title';
       renderCustomTexts();
       document.querySelectorAll('[data-cert-field]').forEach((b) => b.classList.toggle('active', b.dataset.certField === activeCertField));
+    };
+
+    const stToggle = document.getElementById('simpleTextToggle');
+    const stNumWrap = document.getElementById('simpleTextNumWrap');
+    const stNumInput = document.getElementById('simpleTextNumInput');
+    stToggle?.addEventListener('change', () => {
+      if (stToggle.checked) {
+        if (stNumWrap) stNumWrap.style.display = 'inline-block';
+        const val = Math.max(1, Math.min(10, Number(stNumInput?.value) || 1));
+        if (stNumInput) stNumInput.value = String(val);
+        setCustomTextCount(val);
+      } else {
+        if (stNumWrap) stNumWrap.style.display = 'none';
+        setCustomTextCount(0);
+      }
+    });
+    stNumInput?.addEventListener('input', () => {
+      if (!stToggle?.checked) return;
+      const val = Math.max(1, Math.min(10, Number(stNumInput.value) || 1));
+      setCustomTextCount(val);
     });
 
     syncCertMarkers();
@@ -4839,94 +5146,199 @@ async function renderCertificatesTab(subMode = 'issue') {
       }
     });
 
-    document.querySelector('#createTplForm input[name="background_image"]')?.addEventListener('change', (e) => {
-      const file = e.target.files?.[0];
-      const box = document.getElementById('certPreviewBox');
-      if (file && box) {
-        const url = URL.createObjectURL(file);
-        box.style.backgroundImage = `url("${url}")`;
-        box.style.backgroundSize = '100% 100%';
-        box.style.backgroundPosition = 'center';
-      } else if (box) {
-        box.style.backgroundImage = 'url("/images/default-certificate-bg.jpg")';
-        box.style.backgroundSize = '100% 100%';
-        box.style.backgroundPosition = 'center';
-      }
-    });
-
-    document.querySelector('#createTplForm input[name="signature"]')?.addEventListener('change', (e) => {
-      const file = e.target.files?.[0];
-      const marker = document.getElementById('certMarker_signature');
-      if (file && marker) {
-        const url = URL.createObjectURL(file);
-        marker.innerHTML = `<img src="${url}" alt="Signature" style="width:100%;height:100%;display:block;object-fit:contain;" />`;
-      } else if (marker) {
-        marker.textContent = 'Signature';
-      }
-    });
-
     document.getElementById('createTplForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
         const fd = new FormData(e.target);
-        const positions = {
-          ...defPos,
-          title: {
-            ...defPos.title,
-            enabled: isFieldEnabled('title'),
-            x: Number(document.getElementById('posTitleX').value),
-            y: Number(document.getElementById('posTitleY').value),
-            fontSize: Number(document.getElementById('posTitleSize').value || defPos.title.fontSize),
-          },
-          studentName: {
-            ...defPos.studentName,
-            enabled: isFieldEnabled('studentName'),
-            x: Number(document.getElementById('posNameX').value),
-            y: Number(document.getElementById('posNameY').value),
-            fontSize: Number(document.getElementById('posNameSize').value || defPos.studentName.fontSize),
-          },
-          body: {
-            ...defPos.body,
-            enabled: isFieldEnabled('body'),
-            x: Number(document.getElementById('posBodyX').value),
-            y: Number(document.getElementById('posBodyY').value),
-            fontSize: Number(document.getElementById('posBodySize').value || defPos.body.fontSize),
-          },
-          issueDate: {
-            ...defPos.issueDate,
-            enabled: isFieldEnabled('issueDate'),
-            x: Number(document.getElementById('posDateX').value),
-            y: Number(document.getElementById('posDateY').value),
-            fontSize: Number(document.getElementById('posDateSize').value || defPos.issueDate.fontSize),
-          },
-          certId: {
-            ...(defPos.certId || {}),
-            enabled: isFieldEnabled('certId'),
-            x: Number(document.getElementById('posCertIdX').value),
-            y: Number(document.getElementById('posCertIdY').value),
-            fontSize: Number(document.getElementById('posCertIdSize').value || 11),
-          },
-          signature: {
-            ...defPos.signature,
-            enabled: isFieldEnabled('signature'),
-            x: Number(document.getElementById('posSigX').value),
-            y: Number(document.getElementById('posSigY').value),
-            width: Number(document.getElementById('posSigW').value || defPos.signature.width),
-            height: Number(document.getElementById('posSigH').value || defPos.signature.height),
-          },
-          qr: {
-            ...defPos.qr,
-            enabled: isFieldEnabled('qr'),
-            x: Number(document.getElementById('posQrX').value),
-            y: Number(document.getElementById('posQrY').value),
-            size: Number(document.getElementById('posQrSize').value || defPos.qr.size),
-          },
-          customTexts: customTexts.map((ct) => ({ ...ct })),
-        };
-        fd.set('positions', JSON.stringify(positions));
+        fd.set('positions', JSON.stringify(defPos));
         await apiRequest('/api/certificates/templates', { method: 'POST', body: fd });
-        showFeedback('Certificate template saved');
+        showFeedback('Certificate template created');
         loadActiveTab();
+      } catch (err) {
+        showFeedback(err.message, 'error');
+      }
+    });
+
+    const loadTemplateIntoEditors = (tplId, source = 'both') => {
+      const tpl = templates.find((t) => String(t.id) === String(tplId));
+      if (!tpl) return;
+      const fieldsSel = document.getElementById('editFieldsTplSelect');
+      const canvasSel = document.getElementById('editCanvasTplSelect');
+      if (source !== 'fields' && fieldsSel && fieldsSel.value !== String(tpl.id)) {
+        fieldsSel.value = String(tpl.id);
+        fieldsSel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (source !== 'canvas' && canvasSel && canvasSel.value !== String(tpl.id)) {
+        canvasSel.value = String(tpl.id);
+        canvasSel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+
+      let pos = defPos;
+      try {
+        const parsed = typeof tpl.positions_json === 'string' ? JSON.parse(tpl.positions_json) : tpl.positions_json;
+        if (parsed) pos = { ...defPos, ...parsed };
+      } catch {}
+
+      document.querySelectorAll('.cert-field-toggle').forEach((cb) => {
+        const k = cb.dataset.field;
+        cb.checked = pos[k]?.enabled !== false;
+      });
+      const bodyInp = document.getElementById('editFieldsBodyText');
+      if (bodyInp) bodyInp.value = tpl.body_text || '';
+
+      customTexts.length = 0;
+      (Array.isArray(pos.customTexts) ? pos.customTexts : []).forEach((ct) => customTexts.push({ ...ct }));
+      if (stToggle && stNumWrap && stNumInput) {
+        stToggle.checked = customTexts.length > 0;
+        stNumWrap.style.display = customTexts.length > 0 ? 'inline-block' : 'none';
+        stNumInput.value = String(Math.max(1, customTexts.length));
+      }
+
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = v; };
+      setVal('posTitleX', pos.title?.x ?? defPos.title.x);
+      setVal('posTitleY', pos.title?.y ?? defPos.title.y);
+      setVal('posTitleSize', pos.title?.fontSize ?? defPos.title.fontSize);
+      setVal('posNameX', pos.studentName?.x ?? defPos.studentName.x);
+      setVal('posNameY', pos.studentName?.y ?? defPos.studentName.y);
+      setVal('posNameSize', pos.studentName?.fontSize ?? defPos.studentName.fontSize);
+      setVal('posBodyX', pos.body?.x ?? defPos.body.x);
+      setVal('posBodyY', pos.body?.y ?? defPos.body.y);
+      setVal('posBodySize', pos.body?.fontSize ?? defPos.body.fontSize);
+      setVal('posDateX', pos.issueDate?.x ?? defPos.issueDate.x);
+      setVal('posDateY', pos.issueDate?.y ?? defPos.issueDate.y);
+      setVal('posDateSize', pos.issueDate?.fontSize ?? defPos.issueDate.fontSize);
+      setVal('posCertIdX', pos.certId?.x ?? defPos.certId?.x ?? 421);
+      setVal('posCertIdY', pos.certId?.y ?? defPos.certId?.y ?? 482);
+      setVal('posCertIdSize', pos.certId?.fontSize ?? defPos.certId?.fontSize ?? 11);
+      setVal('posSigX', pos.signature?.x ?? defPos.signature.x);
+      setVal('posSigY', pos.signature?.y ?? defPos.signature.y);
+      setVal('posSigSize', pos.signature?.width ?? defPos.signature.width);
+      setVal('posQrX', pos.qr?.x ?? defPos.qr.x);
+      setVal('posQrY', pos.qr?.y ?? defPos.qr.y);
+      setVal('posQrSize', pos.qr?.size ?? defPos.qr.size);
+
+      const box = document.getElementById('certPreviewBox');
+      if (box) {
+        const bgUrl = tpl.background_image_path || '/images/default-certificate-bg.jpg';
+        box.style.backgroundImage = `url("${bgUrl}")`;
+        box.style.backgroundSize = '100% 100%';
+        box.style.backgroundPosition = 'center';
+      }
+      const sigMarker = document.getElementById('certMarker_signature');
+      if (sigMarker) {
+        if (tpl.signature_path) {
+          sigMarker.innerHTML = `<img src="${escapeHtml(tpl.signature_path)}" alt="Signature" style="width:100%;height:100%;display:block;object-fit:contain;" />`;
+        } else {
+          sigMarker.textContent = 'Signature';
+        }
+      }
+
+      renderCustomTexts();
+      syncEnabledFields();
+      syncCertMarkers();
+    };
+
+    const collectPositionsFromUI = () => {
+      const sigSize = Number(document.getElementById('posSigSize')?.value || defPos.signature.width || 145);
+      return {
+        ...defPos,
+        title: {
+          ...defPos.title,
+          enabled: isFieldEnabled('title'),
+          x: Number(document.getElementById('posTitleX')?.value ?? defPos.title.x),
+          y: Number(document.getElementById('posTitleY')?.value ?? defPos.title.y),
+          fontSize: Number(document.getElementById('posTitleSize')?.value || defPos.title.fontSize),
+        },
+        studentName: {
+          ...defPos.studentName,
+          enabled: isFieldEnabled('studentName'),
+          x: Number(document.getElementById('posNameX')?.value ?? defPos.studentName.x),
+          y: Number(document.getElementById('posNameY')?.value ?? defPos.studentName.y),
+          fontSize: Number(document.getElementById('posNameSize')?.value || defPos.studentName.fontSize),
+        },
+        body: {
+          ...defPos.body,
+          enabled: isFieldEnabled('body'),
+          x: Number(document.getElementById('posBodyX')?.value ?? defPos.body.x),
+          y: Number(document.getElementById('posBodyY')?.value ?? defPos.body.y),
+          fontSize: Number(document.getElementById('posBodySize')?.value || defPos.body.fontSize),
+        },
+        issueDate: {
+          ...defPos.issueDate,
+          enabled: isFieldEnabled('issueDate'),
+          x: Number(document.getElementById('posDateX')?.value ?? defPos.issueDate.x),
+          y: Number(document.getElementById('posDateY')?.value ?? defPos.issueDate.y),
+          fontSize: Number(document.getElementById('posDateSize')?.value || defPos.issueDate.fontSize),
+        },
+        certId: {
+          ...(defPos.certId || {}),
+          enabled: isFieldEnabled('certId'),
+          x: Number(document.getElementById('posCertIdX')?.value ?? 421),
+          y: Number(document.getElementById('posCertIdY')?.value ?? 482),
+          fontSize: Number(document.getElementById('posCertIdSize')?.value || 11),
+        },
+        signature: {
+          ...defPos.signature,
+          enabled: isFieldEnabled('signature'),
+          x: Number(document.getElementById('posSigX')?.value ?? defPos.signature.x),
+          y: Number(document.getElementById('posSigY')?.value ?? defPos.signature.y),
+          width: sigSize,
+          height: Math.round(sigSize * ((defPos.signature.height || 55) / (defPos.signature.width || 145))),
+        },
+        qr: {
+          ...defPos.qr,
+          enabled: isFieldEnabled('qr'),
+          x: Number(document.getElementById('posQrX')?.value ?? defPos.qr.x),
+          y: Number(document.getElementById('posQrY')?.value ?? defPos.qr.y),
+          size: Number(document.getElementById('posQrSize')?.value || defPos.qr.size),
+        },
+        customTexts: customTexts.map((ct) => ({ ...ct })),
+      };
+    };
+
+    if (templates.length > 0) {
+      loadTemplateIntoEditors(templates[0].id);
+    }
+
+    document.getElementById('editFieldsTplSelect')?.addEventListener('change', (e) => {
+      loadTemplateIntoEditors(e.target.value, 'fields');
+    });
+    document.getElementById('editCanvasTplSelect')?.addEventListener('change', (e) => {
+      loadTemplateIntoEditors(e.target.value, 'canvas');
+    });
+
+    document.getElementById('editTplFieldsForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const tplId = document.getElementById('editFieldsTplSelect')?.value;
+      if (!tplId) return;
+      try {
+        const positions = collectPositionsFromUI();
+        const bodyText = document.getElementById('editFieldsBodyText')?.value || '';
+        const res = await apiRequest(`/api/certificates/templates/${tplId}`, {
+          method: 'PUT',
+          body: JSON.stringify({ body_text: bodyText, positions }),
+        });
+        const idx = templates.findIndex((t) => String(t.id) === String(tplId));
+        if (idx !== -1 && res.item) templates[idx] = res.item;
+        showFeedback('Template fields updated');
+      } catch (err) {
+        showFeedback(err.message, 'error');
+      }
+    });
+
+    document.getElementById('editTplCanvasForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const tplId = document.getElementById('editCanvasTplSelect')?.value;
+      if (!tplId) return;
+      try {
+        const positions = collectPositionsFromUI();
+        const res = await apiRequest(`/api/certificates/templates/${tplId}`, {
+          method: 'PUT',
+          body: JSON.stringify({ positions }),
+        });
+        const idx = templates.findIndex((t) => String(t.id) === String(tplId));
+        if (idx !== -1 && res.item) templates[idx] = res.item;
+        showFeedback('Template canvas saved');
       } catch (err) {
         showFeedback(err.message, 'error');
       }
@@ -4997,11 +5409,11 @@ async function renderCertificatesTab(subMode = 'issue') {
     const html = `
       <form id="bulkCertForm">
         <div class="form-group"><label>Template</label><select name="template_id" class="form-control" required>${tplOpts}</select></div>
-        <div class="form-group"><label>Certification Title / Course</label><input name="course_title" class="form-control" required /></div>
+        <div class="form-group"><label>Certification Title / Course</label><input name="course_title" class="form-control" placeholder="e.g. Full Stack Web Development" required /></div>
         <div class="form-group"><label>Issue Date</label><input name="issue_date" type="date" class="form-control" value="${today}" required /></div>
         <div class="form-group"><label>Recipient Names (one per line)</label><textarea name="names" class="form-control" rows="6" placeholder="Aashutosh Kumar\nPriya Patel\nRohan Verma" required></textarea></div>
         <div class="modal-actions">
-          <button type="button" id="cancelBulkCert" class="btn btn-secondary">Cancel</button>
+          <button type="button" id="cancelBulkCert" class="btn btn-accent">Cancel</button>
           <button type="submit" class="btn btn-primary">Generate Batch</button>
         </div>
       </form>
@@ -5083,7 +5495,7 @@ async function renderDocumentsTab() {
       <div class="card">
         <div class="card-header"><h3>Upload Study Material</h3></div>
         <form id="uploadStudyDocForm" class="form-grid">
-          <div class="form-group"><label>Title</label><input name="title" class="form-control" required /></div>
+          <div class="form-group"><label>Title</label><input name="title" class="form-control" placeholder="e.g. Mid-Term Examination" required /></div>
           <div class="form-group">
             <label>Category</label>
             <select name="doc_type" class="form-control">
@@ -5111,9 +5523,12 @@ async function renderDocumentsTab() {
         <td>${escapeHtml(d.group?.name || 'All')}</td>
         <td>${escapeHtml(d.subject?.name || 'N/A')}</td>
         <td>
-          <div style="display:flex;gap:6px;">
-            <a class="btn btn-secondary btn-sm" href="${escapeHtml(d.file_path)}" target="_blank">Download</a>
-            ${canManage ? `<button type="button" class="btn btn-danger btn-sm del-sdoc-btn" data-id="${d.id}">Delete</button>` : ''}
+          <div class="row-action-wrap">
+            <button type="button" class="card-text-link primary row-action-toggle">View</button>
+            <div class="row-action-menu">
+              <a class="row-action-item" style="display:block;" href="${escapeHtml(d.file_path)}" target="_blank">Download</a>
+              ${canManage ? `<button type="button" class="row-action-item danger del-sdoc-btn" data-id="${d.id}">Delete</button>` : ''}
+            </div>
           </div>
         </td>
       </tr>`
@@ -5178,7 +5593,7 @@ async function renderReportsTab() {
     const hh = String(h24 % 12 || 12).padStart(2, '0');
     const mm = String(d.getMinutes()).padStart(2, '0');
     const ap = h24 >= 12 ? 'PM' : 'AM';
-    return `${dd} ${mon} ${yyyy}, ${hh}.${mm} ${ap}`;
+    return `${dd} ${mon} ${yyyy} | ${hh}.${mm} ${ap}`;
   };
 
   const fmtLogDetails = (raw) => {
@@ -5186,8 +5601,8 @@ async function renderReportsTab() {
     try {
       const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
       if (obj && typeof obj === 'object') {
-        const parts = Object.entries(obj).map(([k, v]) => `${k} (${Array.isArray(v) ? v.join(', ') : v})`);
-        return parts.join(', ') || 'N/A';
+        const parts = Object.entries(obj).map(([k, v]) => `${k} (${Array.isArray(v) ? v.join(' | ') : v})`);
+        return parts.join('\n') || 'N/A';
       }
       return String(raw);
     } catch {
@@ -5195,15 +5610,16 @@ async function renderReportsTab() {
     }
   };
 
-  const logRows = (logsRes.items || [])
+  const logs = logsRes.items || [];
+  const logRows = logs
     .map(
-      (l) => `
+      (l, idx) => `
       <tr>
         <td>${escapeHtml(fmtLogTime(l.createdAt || l.created_at))}</td>
         <td><strong>${escapeHtml(l.actor?.name || 'System')}</strong></td>
         <td><span class="badge badge-info">${escapeHtml(l.action)}</span></td>
         <td>${escapeHtml(l.entity_type)} ${l.entity_id ? `#${escapeHtml(l.entity_id)}` : ''}</td>
-        <td>${escapeHtml(fmtLogDetails(l.details_json))}</td>
+        <td><button type="button" class="card-text-link primary log-info-btn" data-idx="${idx}">Info</button></td>
       </tr>`
     )
     .join('');
@@ -5216,12 +5632,12 @@ async function renderReportsTab() {
           <p style="font-size:13px;color:var(--muted);margin-top:2px;">Download spreadsheet CSVs, printable summary PDFs, or a full JSON backup of your institute data.</p>
         </div>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:10px;">
-        <a class="btn btn-secondary" href="/api/reports/export/csv?type=students">Export Students CSV</a>
-        <a class="btn btn-secondary" href="/api/reports/export/csv?type=attendance">Export Attendance CSV</a>
-        <a class="btn btn-secondary" href="/api/reports/export/csv?type=fees">Export Fees CSV</a>
-        <a class="btn btn-secondary" href="/api/reports/export/pdf" target="_blank">Summary PDF</a>
+      <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:center;">
         ${hasPerm('backup:export') ? `<a class="btn btn-primary" href="/api/reports/backup">Download Full JSON Backup</a>` : ''}
+        <a class="card-text-link primary" href="/api/reports/export/csv?type=students">Export Students CSV</a>
+        <a class="card-text-link primary" href="/api/reports/export/csv?type=attendance">Export Attendance CSV</a>
+        <a class="card-text-link primary" href="/api/reports/export/csv?type=fees">Export Fees CSV</a>
+        <a class="card-text-link primary" href="/api/reports/export/pdf" target="_blank">Summary PDF</a>
       </div>
     </div>
 
@@ -5240,6 +5656,20 @@ async function renderReportsTab() {
       </div>
     </div>
   `;
+
+  document.querySelectorAll('.log-info-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const l = logs[Number(btn.dataset.idx)];
+      if (!l) return;
+      openInfoModal('Activity Details', [
+        { label: 'Timestamp', value: fmtLogTime(l.createdAt || l.created_at) },
+        { label: 'User', value: l.actor?.name || 'System' },
+        { label: 'Action', value: l.action },
+        { label: 'Target', value: `${l.entity_type}${l.entity_id ? ` #${l.entity_id}` : ''}` },
+        { label: 'Details', value: fmtLogDetails(l.details_json) },
+      ]);
+    });
+  });
 }
 
 async function renderCalendarTab() {

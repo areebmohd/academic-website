@@ -11,9 +11,11 @@ const {
 } = require('../config/instituteConfig');
 const { getPreset } = require('../config/presets');
 const { logActivity } = require('../utils/activityLogger');
+const { createImageUpload } = require('../utils/upload');
 const { sendError } = require('../utils/errors');
 
 const router = express.Router();
+const logoUpload = createImageUpload(2);
 
 const updateSettingsSchema = z.object({
   instituteName: z.string().trim().min(2).max(200).optional(),
@@ -83,6 +85,36 @@ router.put(
 
       return res.json({
         message: 'Institute settings updated',
+        config: updatedConfig,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
+router.post(
+  '/logo',
+  requireAuth,
+  requirePermission('settings:write'),
+  logoUpload.single('logo'),
+  async (req, res, next) => {
+    try {
+      if (!req.file) {
+        return sendError(res, 400, 'LOGO_REQUIRED', 'Please choose a PNG, JPG, or WebP logo image');
+      }
+      const row = await Setting.findOne({ order: [['id', 'ASC']] });
+      if (!row) {
+        return sendError(res, 404, 'SETTINGS_NOT_FOUND', 'Institute settings not initialized');
+      }
+      const logoPath = `/uploads/${req.file.filename}`;
+      await row.update({ logo_path: logoPath });
+      const updatedConfig = formatSettingsRow(row);
+      saveConfigFile(updatedConfig);
+      await logActivity({ userId: req.authUser.id, action: 'update', entityType: 'settings_logo', entityId: row.id });
+      return res.json({
+        message: 'Institute logo updated',
+        logo_path: logoPath,
         config: updatedConfig,
       });
     } catch (err) {

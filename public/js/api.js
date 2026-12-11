@@ -85,6 +85,195 @@ function enhanceFileInputs(root) {
       nameSpan.style.color = file ? 'var(--text)' : 'var(--muted)';
     });
   });
+
+  enhanceMonthInputs(root);
+  enhanceNumberInputs(root);
+}
+
+function enhanceMonthInputs(root) {
+  if (!root) return;
+  const calSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--muted);flex-shrink:0;"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+  const prevSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>';
+  const nextSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg>';
+  const fullMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  root.querySelectorAll('input[type="month"]').forEach((input) => {
+    if (input.dataset.monthEnhanced === '1') return;
+    input.dataset.monthEnhanced = '1';
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'custom-date';
+    input.parentNode.insertBefore(wrapper, input);
+    wrapper.appendChild(input);
+    input.classList.add('custom-date-native');
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'custom-date-trigger';
+    const labelSpan = document.createElement('span');
+    trigger.appendChild(labelSpan);
+    trigger.insertAdjacentHTML('beforeend', calSvg);
+
+    const popover = document.createElement('div');
+    popover.className = 'custom-date-popover';
+    popover.addEventListener('click', (e) => e.stopPropagation());
+
+    const now = new Date();
+    let viewYear = now.getFullYear();
+
+    const syncTrigger = () => {
+      if (input.value && /^\d{4}-\d{2}$/.test(input.value)) {
+        const [y, m] = input.value.split('-').map(Number);
+        labelSpan.textContent = `${fullMonths[m - 1]} ${y}`;
+        labelSpan.className = '';
+      } else {
+        labelSpan.textContent = 'Select month';
+        labelSpan.className = 'custom-date-placeholder';
+      }
+    };
+
+    const renderMonths = () => {
+      const curYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const selYm = input.value || '';
+      const cells = shortMonths
+        .map((mName, idx) => {
+          const ym = `${viewYear}-${String(idx + 1).padStart(2, '0')}`;
+          const cls = ['cal-day'];
+          if (ym === curYm) cls.push('today');
+          if (ym === selYm) cls.push('selected');
+          return `<button type="button" class="${cls.join(' ')}" data-ym="${ym}" style="height:36px;">${mName}</button>`;
+        })
+        .join('');
+
+      popover.innerHTML = `
+        <div class="cal-header">
+          <div class="cal-title">${viewYear}</div>
+          <div class="cal-nav-group">
+            <button type="button" class="cal-nav-btn" data-ynav="-1" title="Previous year">${prevSvg}</button>
+            <button type="button" class="cal-nav-btn" data-ynav="1" title="Next year">${nextSvg}</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">${cells}</div>
+        <div class="cal-footer">
+          <button type="button" class="cal-foot-btn clear" data-mact="clear">Clear</button>
+          <button type="button" class="cal-foot-btn" data-mact="now">This month</button>
+        </div>
+      `;
+
+      popover.querySelectorAll('[data-ynav]').forEach((b) => {
+        b.addEventListener('click', () => {
+          viewYear += Number(b.dataset.ynav);
+          renderMonths();
+        });
+      });
+
+      popover.querySelectorAll('[data-ym]').forEach((b) => {
+        b.addEventListener('click', () => {
+          input.value = b.dataset.ym;
+          syncTrigger();
+          wrapper.classList.remove('open');
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+      });
+
+      popover.querySelector('[data-mact="clear"]')?.addEventListener('click', () => {
+        input.value = '';
+        syncTrigger();
+        wrapper.classList.remove('open');
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+      popover.querySelector('[data-mact="now"]')?.addEventListener('click', () => {
+        viewYear = now.getFullYear();
+        input.value = curYm;
+        syncTrigger();
+        wrapper.classList.remove('open');
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    };
+
+    syncTrigger();
+    wrapper.appendChild(trigger);
+    wrapper.appendChild(popover);
+
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasOpen = wrapper.classList.contains('open');
+      closeAllSelects();
+      document.querySelectorAll('.custom-date.open').forEach((el) => el.classList.remove('open'));
+      if (!wasOpen) {
+        if (input.value && /^\d{4}-\d{2}$/.test(input.value)) {
+          viewYear = Number(input.value.split('-')[0]);
+        }
+        renderMonths();
+        const rect = trigger.getBoundingClientRect();
+        const popW = Math.min(272, window.innerWidth - 24);
+        const clampedLeft = Math.max(12, Math.min(rect.left, window.innerWidth - popW - 12));
+        const spaceBelow = window.innerHeight - rect.bottom - 12;
+        const openAbove = spaceBelow < 260 && rect.top > spaceBelow;
+        popover.style.width = `${popW}px`;
+        popover.style.left = `${clampedLeft}px`;
+        if (openAbove) {
+          popover.style.top = 'auto';
+          popover.style.bottom = `${window.innerHeight - rect.top + 6}px`;
+        } else {
+          popover.style.bottom = 'auto';
+          popover.style.top = `${rect.bottom + 6}px`;
+        }
+        wrapper.classList.add('open');
+      }
+    });
+  });
+}
+
+function enhanceNumberInputs(root) {
+  if (!root) return;
+  const upSvg = '<svg width="11" height="8" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 12 12 6 6 12"/></svg>';
+  const downSvg = '<svg width="11" height="8" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 4 12 10 18 4"/></svg>';
+  root.querySelectorAll('input[type="number"]').forEach((input) => {
+    if (input.dataset.numEnhanced === '1') return;
+    input.dataset.numEnhanced = '1';
+    const wrap = document.createElement('div');
+    wrap.className = 'custom-num-wrap';
+    if (input.style.width) wrap.style.width = input.style.width;
+    if (input.style.minWidth) wrap.style.minWidth = input.style.minWidth;
+    if (input.style.maxWidth) wrap.style.maxWidth = input.style.maxWidth;
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    if (input.style.width) input.style.width = '100%';
+
+    const arrows = document.createElement('div');
+    arrows.className = 'custom-num-arrows';
+    const upBtn = document.createElement('button');
+    upBtn.type = 'button';
+    upBtn.className = 'custom-num-btn';
+    upBtn.tabIndex = -1;
+    upBtn.setAttribute('aria-label', 'Increase');
+    upBtn.innerHTML = upSvg;
+    const downBtn = document.createElement('button');
+    downBtn.type = 'button';
+    downBtn.className = 'custom-num-btn';
+    downBtn.tabIndex = -1;
+    downBtn.setAttribute('aria-label', 'Decrease');
+    downBtn.innerHTML = downSvg;
+
+    const step = (dir) => {
+      const s = Number(input.step) || 1;
+      const cur = Number(input.value) || 0;
+      let next = cur + dir * s;
+      if (input.min !== '' && next < Number(input.min)) next = Number(input.min);
+      if (input.max !== '' && next > Number(input.max)) next = Number(input.max);
+      input.value = String(next);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    upBtn.addEventListener('click', () => step(1));
+    downBtn.addEventListener('click', () => step(-1));
+    arrows.appendChild(upBtn);
+    arrows.appendChild(downBtn);
+    wrap.appendChild(arrows);
+  });
 }
 
 function enhanceSelects(root) {
@@ -169,6 +358,195 @@ function enhanceSelects(root) {
         wrapper.classList.add('open');
       }
     });
+  });
+
+  enhanceMonthInputs(root);
+  enhanceNumberInputs(root);
+}
+
+function enhanceMonthInputs(root) {
+  if (!root) return;
+  const calSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--muted);flex-shrink:0;"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+  const prevSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>';
+  const nextSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg>';
+  const fullMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  root.querySelectorAll('input[type="month"]').forEach((input) => {
+    if (input.dataset.monthEnhanced === '1') return;
+    input.dataset.monthEnhanced = '1';
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'custom-date';
+    input.parentNode.insertBefore(wrapper, input);
+    wrapper.appendChild(input);
+    input.classList.add('custom-date-native');
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'custom-date-trigger';
+    const labelSpan = document.createElement('span');
+    trigger.appendChild(labelSpan);
+    trigger.insertAdjacentHTML('beforeend', calSvg);
+
+    const popover = document.createElement('div');
+    popover.className = 'custom-date-popover';
+    popover.addEventListener('click', (e) => e.stopPropagation());
+
+    const now = new Date();
+    let viewYear = now.getFullYear();
+
+    const syncTrigger = () => {
+      if (input.value && /^\d{4}-\d{2}$/.test(input.value)) {
+        const [y, m] = input.value.split('-').map(Number);
+        labelSpan.textContent = `${fullMonths[m - 1]} ${y}`;
+        labelSpan.className = '';
+      } else {
+        labelSpan.textContent = 'Select month';
+        labelSpan.className = 'custom-date-placeholder';
+      }
+    };
+
+    const renderMonths = () => {
+      const curYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const selYm = input.value || '';
+      const cells = shortMonths
+        .map((mName, idx) => {
+          const ym = `${viewYear}-${String(idx + 1).padStart(2, '0')}`;
+          const cls = ['cal-day'];
+          if (ym === curYm) cls.push('today');
+          if (ym === selYm) cls.push('selected');
+          return `<button type="button" class="${cls.join(' ')}" data-ym="${ym}" style="height:36px;">${mName}</button>`;
+        })
+        .join('');
+
+      popover.innerHTML = `
+        <div class="cal-header">
+          <div class="cal-title">${viewYear}</div>
+          <div class="cal-nav-group">
+            <button type="button" class="cal-nav-btn" data-ynav="-1" title="Previous year">${prevSvg}</button>
+            <button type="button" class="cal-nav-btn" data-ynav="1" title="Next year">${nextSvg}</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">${cells}</div>
+        <div class="cal-footer">
+          <button type="button" class="cal-foot-btn clear" data-mact="clear">Clear</button>
+          <button type="button" class="cal-foot-btn" data-mact="now">This month</button>
+        </div>
+      `;
+
+      popover.querySelectorAll('[data-ynav]').forEach((b) => {
+        b.addEventListener('click', () => {
+          viewYear += Number(b.dataset.ynav);
+          renderMonths();
+        });
+      });
+
+      popover.querySelectorAll('[data-ym]').forEach((b) => {
+        b.addEventListener('click', () => {
+          input.value = b.dataset.ym;
+          syncTrigger();
+          wrapper.classList.remove('open');
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+      });
+
+      popover.querySelector('[data-mact="clear"]')?.addEventListener('click', () => {
+        input.value = '';
+        syncTrigger();
+        wrapper.classList.remove('open');
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+      popover.querySelector('[data-mact="now"]')?.addEventListener('click', () => {
+        viewYear = now.getFullYear();
+        input.value = curYm;
+        syncTrigger();
+        wrapper.classList.remove('open');
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    };
+
+    syncTrigger();
+    wrapper.appendChild(trigger);
+    wrapper.appendChild(popover);
+
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasOpen = wrapper.classList.contains('open');
+      closeAllSelects();
+      document.querySelectorAll('.custom-date.open').forEach((el) => el.classList.remove('open'));
+      if (!wasOpen) {
+        if (input.value && /^\d{4}-\d{2}$/.test(input.value)) {
+          viewYear = Number(input.value.split('-')[0]);
+        }
+        renderMonths();
+        const rect = trigger.getBoundingClientRect();
+        const popW = Math.min(272, window.innerWidth - 24);
+        const clampedLeft = Math.max(12, Math.min(rect.left, window.innerWidth - popW - 12));
+        const spaceBelow = window.innerHeight - rect.bottom - 12;
+        const openAbove = spaceBelow < 260 && rect.top > spaceBelow;
+        popover.style.width = `${popW}px`;
+        popover.style.left = `${clampedLeft}px`;
+        if (openAbove) {
+          popover.style.top = 'auto';
+          popover.style.bottom = `${window.innerHeight - rect.top + 6}px`;
+        } else {
+          popover.style.bottom = 'auto';
+          popover.style.top = `${rect.bottom + 6}px`;
+        }
+        wrapper.classList.add('open');
+      }
+    });
+  });
+}
+
+function enhanceNumberInputs(root) {
+  if (!root) return;
+  const upSvg = '<svg width="11" height="8" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 12 12 6 6 12"/></svg>';
+  const downSvg = '<svg width="11" height="8" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 4 12 10 18 4"/></svg>';
+  root.querySelectorAll('input[type="number"]').forEach((input) => {
+    if (input.dataset.numEnhanced === '1') return;
+    input.dataset.numEnhanced = '1';
+    const wrap = document.createElement('div');
+    wrap.className = 'custom-num-wrap';
+    if (input.style.width) wrap.style.width = input.style.width;
+    if (input.style.minWidth) wrap.style.minWidth = input.style.minWidth;
+    if (input.style.maxWidth) wrap.style.maxWidth = input.style.maxWidth;
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    if (input.style.width) input.style.width = '100%';
+
+    const arrows = document.createElement('div');
+    arrows.className = 'custom-num-arrows';
+    const upBtn = document.createElement('button');
+    upBtn.type = 'button';
+    upBtn.className = 'custom-num-btn';
+    upBtn.tabIndex = -1;
+    upBtn.setAttribute('aria-label', 'Increase');
+    upBtn.innerHTML = upSvg;
+    const downBtn = document.createElement('button');
+    downBtn.type = 'button';
+    downBtn.className = 'custom-num-btn';
+    downBtn.tabIndex = -1;
+    downBtn.setAttribute('aria-label', 'Decrease');
+    downBtn.innerHTML = downSvg;
+
+    const step = (dir) => {
+      const s = Number(input.step) || 1;
+      const cur = Number(input.value) || 0;
+      let next = cur + dir * s;
+      if (input.min !== '' && next < Number(input.min)) next = Number(input.min);
+      if (input.max !== '' && next > Number(input.max)) next = Number(input.max);
+      input.value = String(next);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    upBtn.addEventListener('click', () => step(1));
+    downBtn.addEventListener('click', () => step(-1));
+    arrows.appendChild(upBtn);
+    arrows.appendChild(downBtn);
+    wrap.appendChild(arrows);
   });
 }
 
@@ -388,6 +766,195 @@ function enhanceDateInputs(root) {
         wrapper.classList.add('open');
       }
     });
+  });
+
+  enhanceMonthInputs(root);
+  enhanceNumberInputs(root);
+}
+
+function enhanceMonthInputs(root) {
+  if (!root) return;
+  const calSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--muted);flex-shrink:0;"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+  const prevSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>';
+  const nextSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg>';
+  const fullMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  root.querySelectorAll('input[type="month"]').forEach((input) => {
+    if (input.dataset.monthEnhanced === '1') return;
+    input.dataset.monthEnhanced = '1';
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'custom-date';
+    input.parentNode.insertBefore(wrapper, input);
+    wrapper.appendChild(input);
+    input.classList.add('custom-date-native');
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'custom-date-trigger';
+    const labelSpan = document.createElement('span');
+    trigger.appendChild(labelSpan);
+    trigger.insertAdjacentHTML('beforeend', calSvg);
+
+    const popover = document.createElement('div');
+    popover.className = 'custom-date-popover';
+    popover.addEventListener('click', (e) => e.stopPropagation());
+
+    const now = new Date();
+    let viewYear = now.getFullYear();
+
+    const syncTrigger = () => {
+      if (input.value && /^\d{4}-\d{2}$/.test(input.value)) {
+        const [y, m] = input.value.split('-').map(Number);
+        labelSpan.textContent = `${fullMonths[m - 1]} ${y}`;
+        labelSpan.className = '';
+      } else {
+        labelSpan.textContent = 'Select month';
+        labelSpan.className = 'custom-date-placeholder';
+      }
+    };
+
+    const renderMonths = () => {
+      const curYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const selYm = input.value || '';
+      const cells = shortMonths
+        .map((mName, idx) => {
+          const ym = `${viewYear}-${String(idx + 1).padStart(2, '0')}`;
+          const cls = ['cal-day'];
+          if (ym === curYm) cls.push('today');
+          if (ym === selYm) cls.push('selected');
+          return `<button type="button" class="${cls.join(' ')}" data-ym="${ym}" style="height:36px;">${mName}</button>`;
+        })
+        .join('');
+
+      popover.innerHTML = `
+        <div class="cal-header">
+          <div class="cal-title">${viewYear}</div>
+          <div class="cal-nav-group">
+            <button type="button" class="cal-nav-btn" data-ynav="-1" title="Previous year">${prevSvg}</button>
+            <button type="button" class="cal-nav-btn" data-ynav="1" title="Next year">${nextSvg}</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">${cells}</div>
+        <div class="cal-footer">
+          <button type="button" class="cal-foot-btn clear" data-mact="clear">Clear</button>
+          <button type="button" class="cal-foot-btn" data-mact="now">This month</button>
+        </div>
+      `;
+
+      popover.querySelectorAll('[data-ynav]').forEach((b) => {
+        b.addEventListener('click', () => {
+          viewYear += Number(b.dataset.ynav);
+          renderMonths();
+        });
+      });
+
+      popover.querySelectorAll('[data-ym]').forEach((b) => {
+        b.addEventListener('click', () => {
+          input.value = b.dataset.ym;
+          syncTrigger();
+          wrapper.classList.remove('open');
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+      });
+
+      popover.querySelector('[data-mact="clear"]')?.addEventListener('click', () => {
+        input.value = '';
+        syncTrigger();
+        wrapper.classList.remove('open');
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+
+      popover.querySelector('[data-mact="now"]')?.addEventListener('click', () => {
+        viewYear = now.getFullYear();
+        input.value = curYm;
+        syncTrigger();
+        wrapper.classList.remove('open');
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    };
+
+    syncTrigger();
+    wrapper.appendChild(trigger);
+    wrapper.appendChild(popover);
+
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasOpen = wrapper.classList.contains('open');
+      closeAllSelects();
+      document.querySelectorAll('.custom-date.open').forEach((el) => el.classList.remove('open'));
+      if (!wasOpen) {
+        if (input.value && /^\d{4}-\d{2}$/.test(input.value)) {
+          viewYear = Number(input.value.split('-')[0]);
+        }
+        renderMonths();
+        const rect = trigger.getBoundingClientRect();
+        const popW = Math.min(272, window.innerWidth - 24);
+        const clampedLeft = Math.max(12, Math.min(rect.left, window.innerWidth - popW - 12));
+        const spaceBelow = window.innerHeight - rect.bottom - 12;
+        const openAbove = spaceBelow < 260 && rect.top > spaceBelow;
+        popover.style.width = `${popW}px`;
+        popover.style.left = `${clampedLeft}px`;
+        if (openAbove) {
+          popover.style.top = 'auto';
+          popover.style.bottom = `${window.innerHeight - rect.top + 6}px`;
+        } else {
+          popover.style.bottom = 'auto';
+          popover.style.top = `${rect.bottom + 6}px`;
+        }
+        wrapper.classList.add('open');
+      }
+    });
+  });
+}
+
+function enhanceNumberInputs(root) {
+  if (!root) return;
+  const upSvg = '<svg width="11" height="8" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 12 12 6 6 12"/></svg>';
+  const downSvg = '<svg width="11" height="8" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 4 12 10 18 4"/></svg>';
+  root.querySelectorAll('input[type="number"]').forEach((input) => {
+    if (input.dataset.numEnhanced === '1') return;
+    input.dataset.numEnhanced = '1';
+    const wrap = document.createElement('div');
+    wrap.className = 'custom-num-wrap';
+    if (input.style.width) wrap.style.width = input.style.width;
+    if (input.style.minWidth) wrap.style.minWidth = input.style.minWidth;
+    if (input.style.maxWidth) wrap.style.maxWidth = input.style.maxWidth;
+    input.parentNode.insertBefore(wrap, input);
+    wrap.appendChild(input);
+    if (input.style.width) input.style.width = '100%';
+
+    const arrows = document.createElement('div');
+    arrows.className = 'custom-num-arrows';
+    const upBtn = document.createElement('button');
+    upBtn.type = 'button';
+    upBtn.className = 'custom-num-btn';
+    upBtn.tabIndex = -1;
+    upBtn.setAttribute('aria-label', 'Increase');
+    upBtn.innerHTML = upSvg;
+    const downBtn = document.createElement('button');
+    downBtn.type = 'button';
+    downBtn.className = 'custom-num-btn';
+    downBtn.tabIndex = -1;
+    downBtn.setAttribute('aria-label', 'Decrease');
+    downBtn.innerHTML = downSvg;
+
+    const step = (dir) => {
+      const s = Number(input.step) || 1;
+      const cur = Number(input.value) || 0;
+      let next = cur + dir * s;
+      if (input.min !== '' && next < Number(input.min)) next = Number(input.min);
+      if (input.max !== '' && next > Number(input.max)) next = Number(input.max);
+      input.value = String(next);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    upBtn.addEventListener('click', () => step(1));
+    downBtn.addEventListener('click', () => step(-1));
+    arrows.appendChild(upBtn);
+    arrows.appendChild(downBtn);
+    wrap.appendChild(arrows);
   });
 }
 

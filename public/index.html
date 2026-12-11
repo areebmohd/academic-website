@@ -10,30 +10,17 @@
   <section class="auth-hero">
     <div class="hero-brand">
       <div id="heroLogo" class="hero-logo">MI</div>
-      <span id="heroSchoolName">My Institute</span>
+      <div class="hero-brand-text">
+        <span id="heroSchoolName">My Institute</span>
+        <div id="heroSession" class="hero-session-sub">Academic Session 2026-27</div>
+      </div>
     </div>
 
     <div class="hero-copy">
-      <div id="heroSession" class="hero-pill">Academic Session 2026-27</div>
       <h1>Unified Academic Management Portal.</h1>
       <p id="heroDesc">
-        Sign in to access your schedule, attendance, fees, exams, and academic records.
+        Sign in to access your batches, live timetable, attendance, fee receipts, exam results, and academic records.
       </p>
-
-      <div class="hero-features">
-        <div class="hero-feature">
-          <span class="hero-feature-dot"></span>
-          <span>Role-Based Dashboards for Admin, Teachers &amp; Students</span>
-        </div>
-        <div class="hero-feature">
-          <span class="hero-feature-dot"></span>
-          <span>Configurable for Schools, Coaching/Tuition &amp; Colleges</span>
-        </div>
-        <div class="hero-feature">
-          <span class="hero-feature-dot"></span>
-          <span>Secure Sessions, Audit Trails &amp; Printable PDFs</span>
-        </div>
-      </div>
     </div>
 
     <div id="heroFooter" class="hero-footer">
@@ -58,13 +45,18 @@
             type="text"
             id="identifier"
             class="form-control"
-            placeholder="email@institute.edu or phone"
+            placeholder="e.g. email@institute.edu or 9876543210"
             required
           />
         </div>
 
         <div class="form-group">
-          <label for="password">Password</label>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <label for="password" style="margin-bottom:0;">Password</label>
+            <button type="button" id="forgotBtn" class="card-text-link primary" style="font-size:12px;">
+              Forgot Password?
+            </button>
+          </div>
           <input
             type="password"
             id="password"
@@ -74,23 +66,16 @@
           />
         </div>
 
-        <button type="submit" id="loginBtn" class="btn btn-primary btn-full">
+        <button type="submit" id="loginBtn" class="btn btn-primary btn-full" style="margin-top:6px;">
           Sign In
         </button>
       </form>
 
-      <div style="margin-top: 16px; text-align: center;">
-        <button type="button" id="forgotBtn" class="btn btn-secondary btn-sm">
-          Forgot Password?
-        </button>
-      </div>
-
-      <div id="demoBox" style="display: none; margin-top: 16px; text-align: center;">
-        <div style="font-size: 12px; color: var(--muted); margin-bottom: 8px;">Demo Quick Fill</div>
-        <div style="display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;">
-          <button type="button" class="btn btn-secondary btn-sm demo-role-btn" data-demo-role="student">Student</button>
-          <button type="button" class="btn btn-secondary btn-sm demo-role-btn" data-demo-role="teacher">Teacher</button>
-          <button type="button" class="btn btn-secondary btn-sm demo-role-btn" data-demo-role="admin">Admin</button>
+      <div id="demoBox" class="demo-box" style="display: none;">
+        <div class="demo-role-row">
+          <button type="button" class="card-text-link primary demo-role-btn" data-demo-role="student">Student</button>
+          <button type="button" class="card-text-link primary demo-role-btn" data-demo-role="teacher">Teacher</button>
+          <button type="button" class="card-text-link primary demo-role-btn" data-demo-role="admin">Admin</button>
         </div>
       </div>
     </div>
@@ -104,28 +89,40 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
-      <div id="forgotError" class="alert alert-error"></div>
-      <div id="forgotInfo" class="alert alert-success"></div>
+      <div class="modal-body">
+        <div id="forgotError" class="alert alert-error"></div>
+        <div id="forgotInfo" class="alert alert-success"></div>
 
-      <form id="forgotRequestForm" style="margin-bottom: 18px;">
-        <div class="form-group">
-          <label>Registered Email</label>
-          <input id="forgotEmail" type="email" class="form-control" placeholder="you@institute.edu" required />
-        </div>
-        <button type="submit" class="btn btn-secondary btn-full">Send 6-Digit OTP</button>
-      </form>
+        <form id="forgotRequestForm">
+          <div class="form-group">
+            <label>Registered Email</label>
+            <input id="forgotEmail" type="email" class="form-control" placeholder="e.g. you@institute.edu" required />
+          </div>
+          <div class="modal-actions">
+            <button type="button" id="cancelForgotStep1" class="btn btn-accent">Cancel</button>
+            <button type="submit" id="sendOtpBtn" class="btn btn-primary">Send OTP</button>
+          </div>
+        </form>
 
-      <form id="forgotResetForm">
-        <div class="form-group">
-          <label>6-Digit OTP</label>
-          <input id="resetOtp" class="form-control" maxlength="6" placeholder="Enter OTP" required />
-        </div>
-        <div class="form-group">
-          <label>New Password (min 6 chars)</label>
-          <input id="resetNewPassword" type="password" class="form-control" minlength="6" required />
-        </div>
-        <button type="submit" class="btn btn-primary btn-full">Reset Password</button>
-      </form>
+        <form id="forgotResetForm" style="display: none;">
+          <div class="form-group">
+            <label>6-Digit OTP</label>
+            <input id="resetOtp" class="form-control" maxlength="6" placeholder="e.g. 123456" required />
+          </div>
+          <div class="form-group">
+            <label>New Password (min 6 chars)</label>
+            <input id="resetNewPassword" type="password" class="form-control" minlength="6" placeholder="Min 6 characters" required />
+          </div>
+          <div class="form-group">
+            <label>Confirm Password</label>
+            <input id="resetConfirmPassword" type="password" class="form-control" minlength="6" placeholder="Re-enter new password" required />
+          </div>
+          <div class="modal-actions">
+            <button type="button" id="cancelForgotStep2" class="btn btn-accent">Cancel</button>
+            <button type="submit" class="btn btn-primary">Reset Password</button>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
 

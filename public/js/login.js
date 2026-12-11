@@ -36,10 +36,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
       }
       document.getElementById('heroSchoolName').textContent = cfg.instituteName;
-      document.getElementById('heroSession').textContent = `${cfg.labels?.session || 'Session'} ${cfg.academicSession}`;
+      const sessionEl = document.getElementById('heroSession');
+      if (sessionEl) sessionEl.textContent = `${cfg.labels?.session || 'Session'} ${cfg.academicSession}`;
       document.getElementById('heroFooter').textContent = `${cfg.instituteName} • ${cfg.instituteType.toUpperCase()} Portal`;
       const gPlural = (cfg.labels?.groupPlural || 'groups').toLowerCase();
-      document.getElementById('heroDesc').textContent = `Sign in to access your ${gPlural}, attendance, fees, exams, and academic records.`;
+      document.getElementById('heroDesc').textContent = `Sign in to access your ${gPlural}, live timetable, attendance, fee receipts, exam results, and academic records.`;
     }
   } catch {
     // Ignore initial status error
@@ -98,42 +99,67 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
-  // Forgot password modal
+  // Forgot password modal (2-step)
   const forgotModal = document.getElementById('forgotModal');
   const forgotError = document.getElementById('forgotError');
   const forgotInfo = document.getElementById('forgotInfo');
+  const forgotRequestForm = document.getElementById('forgotRequestForm');
+  const forgotResetForm = document.getElementById('forgotResetForm');
+  const forgotModalTitle = forgotModal?.querySelector('.modal-header h3');
 
-  document.getElementById('forgotBtn').addEventListener('click', () => {
+  const resetForgotToStep1 = () => {
     forgotError.classList.remove('show');
     forgotInfo.classList.remove('show');
+    if (forgotModalTitle) forgotModalTitle.textContent = 'Forgot Password';
+    if (forgotRequestForm) {
+      forgotRequestForm.style.display = 'block';
+      forgotRequestForm.reset();
+    }
+    if (forgotResetForm) {
+      forgotResetForm.style.display = 'none';
+      forgotResetForm.reset();
+    }
+  };
+
+  document.getElementById('forgotBtn').addEventListener('click', () => {
+    resetForgotToStep1();
     forgotModal.classList.add('show');
   });
 
   document.getElementById('closeForgotModal').addEventListener('click', () => {
     forgotModal.classList.remove('show');
   });
+  document.getElementById('cancelForgotStep1')?.addEventListener('click', () => {
+    forgotModal.classList.remove('show');
+  });
+  document.getElementById('cancelForgotStep2')?.addEventListener('click', () => {
+    forgotModal.classList.remove('show');
+  });
 
-  document.getElementById('forgotRequestForm').addEventListener('submit', async (e) => {
+  forgotRequestForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     forgotError.classList.remove('show');
     forgotInfo.classList.remove('show');
+    const sendBtn = document.getElementById('sendOtpBtn');
+    if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = 'Sending...'; }
     try {
       const email = document.getElementById('forgotEmail').value.trim();
-      const res = await apiRequest('/api/auth/forgot-password', {
+      await apiRequest('/api/auth/forgot-password', {
         method: 'POST',
         body: JSON.stringify({ email }),
       });
-      forgotInfo.textContent = res.devOtp
-        ? `${res.message} (Local Dev OTP ${res.devOtp})`
-        : res.message;
-      forgotInfo.classList.add('show');
+      if (forgotModalTitle) forgotModalTitle.textContent = 'Enter OTP & New Password';
+      forgotRequestForm.style.display = 'none';
+      forgotResetForm.style.display = 'block';
     } catch (err) {
       forgotError.textContent = err.message;
       forgotError.classList.add('show');
+    } finally {
+      if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = 'Send OTP'; }
     }
   });
 
-  document.getElementById('forgotResetForm').addEventListener('submit', async (e) => {
+  forgotResetForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     forgotError.classList.remove('show');
     forgotInfo.classList.remove('show');
@@ -141,6 +167,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       const email = document.getElementById('forgotEmail').value.trim();
       const otp = document.getElementById('resetOtp').value.trim();
       const new_password = document.getElementById('resetNewPassword').value;
+      const confirm_password = document.getElementById('resetConfirmPassword').value;
+      if (new_password !== confirm_password) {
+        forgotError.textContent = 'New password and confirm password do not match.';
+        forgotError.classList.add('show');
+        return;
+      }
       await apiRequest('/api/auth/reset-password', {
         method: 'POST',
         body: JSON.stringify({ email, otp, new_password }),

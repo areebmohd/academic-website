@@ -274,16 +274,16 @@ router.get('/:id/slip/pdf', requireAuth, async (req, res, next) => {
     res.setHeader('Content-Disposition', `inline; filename="salary-slip-${item.month}-${item.teacher_id}.pdf"`);
     doc.pipe(res);
 
-    doc.fontSize(20).font('Helvetica-Bold').fillColor('#0f172a').text(config.instituteName, 45, 45, { width: 505, align: 'center' });
+    doc.fontSize(20).font('Helvetica-Bold').fillColor('#111111').text(config.instituteName, 45, 45, { width: 505, align: 'center' });
     doc
       .fontSize(10.5)
       .font('Helvetica')
-      .fillColor('#475569')
+      .fillColor('#6b7280')
       .text(`Salary Slip  |  Month ${item.month}`, 45, doc.y + 4, { width: 505, align: 'center' });
     doc.moveDown(1.2);
 
-    doc.fontSize(11).font('Helvetica-Bold').fillColor('#0f172a').text(`Teacher   ${item.teacher?.name || ''}`, 45);
-    doc.fontSize(10).font('Helvetica').fillColor('#334155');
+    doc.fontSize(11).font('Helvetica-Bold').fillColor('#111111').text(`Teacher   ${item.teacher?.name || ''}`, 45);
+    doc.fontSize(10).font('Helvetica').fillColor('#374151');
     if (item.teacher?.email) doc.text(`Email   ${item.teacher.email}`, 45);
     if (item.teacher?.phone) doc.text(`Phone   ${item.teacher.phone}`, 45);
     doc.text(`Status   ${item.status.toUpperCase()}${item.paid_date ? `  |  Paid on ${item.paid_date}` : ''}`, 45);
@@ -295,8 +295,8 @@ router.get('/:id/slip/pdf', requireAuth, async (req, res, next) => {
     const totalW = 505;
     let y = doc.y;
 
-    doc.rect(startX, y, totalW, 24).fill('#eff6ff');
-    doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#1e3a8a');
+    doc.rect(startX, y, totalW, 24).fill('#eef2ff');
+    doc.font('Helvetica-Bold').fontSize(9.5).fillColor('#2557f6');
     doc.text('Component', startX + 8, y + 7, { width: colW[0] - 16 });
     doc.text('Amount (INR)', startX + colW[0] + 8, y + 7, { width: colW[1] - 16, align: 'right' });
     y += 24;
@@ -310,22 +310,22 @@ router.get('/:id/slip/pdf', requireAuth, async (req, res, next) => {
       [dedLabel, `- INR ${Number(item.deductions).toLocaleString('en-IN')}`],
     ];
     rows.forEach((r, idx) => {
-      if (idx % 2 === 1) doc.rect(startX, y, totalW, 24).fill('#f8fafc');
-      doc.font('Helvetica').fontSize(10).fillColor('#0f172a');
+      if (idx % 2 === 1) doc.rect(startX, y, totalW, 24).fill('#f7f7f9');
+      doc.font('Helvetica').fontSize(10).fillColor('#111111');
       doc.text(r[0], startX + 8, y + 7, { width: colW[0] - 16 });
       doc.text(r[1], startX + colW[0] + 8, y + 7, { width: colW[1] - 16, align: 'right' });
       y += 24;
-      doc.moveTo(startX, y).lineTo(startX + totalW, y).lineWidth(0.5).stroke('#e2e8f0');
+      doc.moveTo(startX, y).lineTo(startX + totalW, y).lineWidth(0.5).stroke('#e5e7eb');
     });
 
-    doc.rect(startX, y, totalW, 28).fill('#eff6ff');
-    doc.font('Helvetica-Bold').fontSize(11).fillColor('#1e3a8a');
+    doc.rect(startX, y, totalW, 28).fill('#eef2ff');
+    doc.font('Helvetica-Bold').fontSize(11).fillColor('#2557f6');
     doc.text('Net Salary', startX + 8, y + 8, { width: colW[0] - 16 });
     doc.text(`INR ${Number(item.net_salary).toLocaleString('en-IN')}`, startX + colW[0] + 8, y + 8, { width: colW[1] - 16, align: 'right' });
     y += 40;
 
     if (absentDates.length > 0 && Number(item.deductions) > 0) {
-      doc.font('Helvetica').fontSize(9.5).fillColor('#475569').text(
+      doc.font('Helvetica').fontSize(9.5).fillColor('#6b7280').text(
         `Deduction Reason   Absent on ${absentDates.join(', ')}`,
         startX,
         y,
@@ -334,7 +334,7 @@ router.get('/:id/slip/pdf', requireAuth, async (req, res, next) => {
       y = doc.y + 6;
     }
     if (item.notes) {
-      doc.font('Helvetica').fontSize(9.5).fillColor('#475569').text(`Notes   ${item.notes}`, startX, y, { width: totalW });
+      doc.font('Helvetica').fontSize(9.5).fillColor('#6b7280').text(`Notes   ${item.notes}`, startX, y, { width: totalW });
     }
 
     doc.end();

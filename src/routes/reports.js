@@ -485,11 +485,11 @@ router.get('/export/pdf', requireAuth, requirePermission('reports:read'), async 
     res.setHeader('Content-Disposition', 'inline; filename="institute-summary.pdf"');
     doc.pipe(res);
 
-    doc.fontSize(20).font('Helvetica-Bold').fillColor('#0f172a').text(config.instituteName, { align: 'center' });
+    doc.fontSize(20).font('Helvetica-Bold').fillColor('#111111').text(config.instituteName, { align: 'center' });
     doc
       .fontSize(10.5)
       .font('Helvetica')
-      .fillColor('#475569')
+      .fillColor('#6b7280')
       .text(
         `${config.labels.session} ${config.academicSession}  |  ${config.instituteType.toUpperCase()}  |  Generated ${new Date().toISOString().slice(0, 10)}`,
         { align: 'center' }
@@ -503,8 +503,8 @@ router.get('/export/pdf', requireAuth, requirePermission('reports:read'), async 
 
     const sectionHeading = (title) => {
       if (doc.y > 720) doc.addPage();
-      doc.fontSize(12.5).font('Helvetica-Bold').fillColor('#1d4ed8').text(title, 42, doc.y);
-      doc.moveTo(42, doc.y + 3).lineTo(553, doc.y + 3).lineWidth(0.8).stroke('#cbd5e1');
+      doc.fontSize(12.5).font('Helvetica-Bold').fillColor('#2557f6').text(title, 42, doc.y);
+      doc.moveTo(42, doc.y + 3).lineTo(553, doc.y + 3).lineWidth(0.8).stroke('#e5e7eb');
       doc.y += 10;
     };
 
@@ -516,15 +516,15 @@ router.get('/export/pdf', requireAuth, requirePermission('reports:read'), async 
 
       const drawHeader = () => {
         const hdrH = 22;
-        doc.rect(startX, y, widths.reduce((a, b) => a + b, 0), hdrH).fill('#eff6ff');
-        doc.fontSize(9).font('Helvetica-Bold').fillColor('#1e3a8a');
+        doc.rect(startX, y, widths.reduce((a, b) => a + b, 0), hdrH).fill('#eef2ff');
+        doc.fontSize(9).font('Helvetica-Bold').fillColor('#2557f6');
         let cx = startX;
         headers.forEach((h, idx) => {
           doc.text(String(h), cx + padX, y + 6, { width: widths[idx] - padX * 2, align: 'left' });
           cx += widths[idx];
         });
         y += hdrH;
-        doc.moveTo(startX, y).lineTo(startX + widths.reduce((a, b) => a + b, 0), y).lineWidth(0.8).stroke('#bfdbfe');
+        doc.moveTo(startX, y).lineTo(startX + widths.reduce((a, b) => a + b, 0), y).lineWidth(0.8).stroke('#e5e7eb');
       };
 
       drawHeader();
@@ -545,17 +545,17 @@ router.get('/export/pdf', requireAuth, requirePermission('reports:read'), async 
 
         const totalW = widths.reduce((a, b) => a + b, 0);
         if (rIdx % 2 === 1) {
-          doc.rect(startX, y, totalW, maxH).fill('#f8fafc');
+          doc.rect(startX, y, totalW, maxH).fill('#f7f7f9');
         }
 
         let cx = startX;
-        doc.fontSize(9).font('Helvetica').fillColor('#0f172a');
+        doc.fontSize(9).font('Helvetica').fillColor('#111111');
         row.forEach((cell, cIdx) => {
           doc.text(String(cell ?? ''), cx + padX, y + padY, { width: widths[cIdx] - padX * 2, align: 'left' });
           cx += widths[cIdx];
         });
         y += maxH;
-        doc.moveTo(startX, y).lineTo(startX + totalW, y).lineWidth(0.5).stroke('#e2e8f0');
+        doc.moveTo(startX, y).lineTo(startX + totalW, y).lineWidth(0.5).stroke('#e5e7eb');
       });
 
       doc.x = 42;
@@ -589,7 +589,7 @@ router.get('/export/pdf', requireAuth, requirePermission('reports:read'), async 
 
     sectionHeading(`3. ${config.labels.groupPlural} Breakdown`);
     if (groups.length === 0) {
-      doc.fontSize(10).font('Helvetica').fillColor('#475569').text('No groups created yet.', 42);
+      doc.fontSize(10).font('Helvetica').fillColor('#6b7280').text('No groups created yet.', 42);
       doc.moveDown(1);
     } else {
       drawTable(
@@ -606,7 +606,7 @@ router.get('/export/pdf', requireAuth, requirePermission('reports:read'), async 
 
     sectionHeading('4. Recent Activity Audit Log');
     if (recentLogs.length === 0) {
-      doc.fontSize(10).font('Helvetica').fillColor('#475569').text('No activity logs recorded yet.', 42);
+      doc.fontSize(10).font('Helvetica').fillColor('#6b7280').text('No activity logs recorded yet.', 42);
     } else {
       drawTable(
         ['Timestamp', 'Actor', 'Action', 'Target'],

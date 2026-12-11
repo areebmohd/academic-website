@@ -107,6 +107,50 @@ router.post(
   }
 );
 
+router.put(
+  '/templates/:id',
+  requireAuth,
+  requirePermission('certificates:template_manage'),
+  async (req, res, next) => {
+    try {
+      const item = await CertificateTemplate.findByPk(req.params.id);
+      if (!item) return sendError(res, 404, 'TEMPLATE_NOT_FOUND', 'Certificate template not found');
+
+      const updates = {};
+      if (req.body?.name !== undefined) {
+        const nm = String(req.body.name).trim();
+        if (!nm) return sendError(res, 400, 'VALIDATION_ERROR', 'Template name cannot be empty');
+        updates.name = nm;
+      }
+      if (req.body?.body_text !== undefined) {
+        updates.body_text = String(req.body.body_text);
+      }
+      if (req.body?.min_attendance_pct !== undefined) {
+        updates.min_attendance_pct = Number(req.body.min_attendance_pct);
+      }
+      if (req.body?.min_marks_pct !== undefined) {
+        updates.min_marks_pct = Number(req.body.min_marks_pct);
+      }
+      if (req.body?.positions !== undefined) {
+        const nextPos = typeof req.body.positions === 'string' ? JSON.parse(req.body.positions) : req.body.positions;
+        updates.positions_json = JSON.stringify(nextPos);
+      }
+
+      await item.update(updates);
+      await logActivity({
+        userId: req.authUser.id,
+        action: 'update',
+        entityType: 'certificate_template',
+        entityId: item.id,
+      });
+
+      return res.json({ message: 'Certificate template updated', item });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
 router.get('/', requireAuth, async (req, res, next) => {
   try {
     const isAdmin = hasPermission(req.authUser.roles, 'certificates:approve');
