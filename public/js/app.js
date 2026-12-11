@@ -250,6 +250,17 @@ function enhanceTableSortAndPaging(table, pageSize = 15) {
 
   const getRows = () => Array.from(tbody.querySelectorAll('tr')).filter((r) => !r.querySelector('.empty-state'));
 
+  if (!table.classList.contains('tt-matrix-table')) {
+    const headerTexts = headers.map((h) => h.textContent.trim());
+    getRows().forEach((tr) => {
+      Array.from(tr.children).forEach((td, idx) => {
+        if (td.tagName === 'TD' && !td.dataset.label) {
+          td.dataset.label = headerTexts[idx] || '';
+        }
+      });
+    });
+  }
+
   const normalizeEmptyCells = () => {
     const dataRows = getRows();
     if (!dataRows.length) return;
@@ -1840,7 +1851,7 @@ async function renderAccount() {
           <span class="badge badge-success" style="text-transform:capitalize;">${escapeHtml((state.user.roles || []).join(' + '))}</span>
         </div>
       </div>
-      <form id="avatarUploadForm" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:0 22px 18px;border-bottom:1px solid var(--border);margin:0 -22px 18px;">
+      <form id="avatarUploadForm" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:0 22px 18px;margin:0 -22px 18px;">
         ${avatarBadgeHtml(p, 56)}
         <div class="form-group" style="flex:0 1 320px;min-width:220px;margin-bottom:0;">
           <label>Account Profile Photo</label>
@@ -5871,13 +5882,12 @@ async function renderCalendarTab() {
           .slice(0, 2)
           .map((it) => `<span class="cal-pill ${it.kind}" title="${escapeHtml(it.title)}">${shortPill(it)}</span>`)
           .join('');
-        const more = dayItems.length > 2 ? `<span style="font-size:10px;color:var(--muted);font-weight:600;">+${dayItems.length - 2} more</span>` : '';
+        const more = dayItems.length > 2 ? `<span class="cal-more" style="font-size:10px;color:var(--muted);font-weight:600;">+${dayItems.length - 2} more</span>` : '';
 
         return `
           <button type="button" class="${cls.join(' ')}" data-cell-iso="${c.iso}">
             <span class="cal-cell-num">${c.day}</span>
-            ${pills}
-            ${more}
+            <div class="cal-cell-pills">${pills}${more}</div>
           </button>`;
       })
       .join('');
@@ -5929,7 +5939,7 @@ async function renderCalendarTab() {
            ${dayClasses
              .map(
                (c) => `
-             <div style="font-size:13px;padding:6px 0;display:flex;justify-content:space-between;gap:8px;">
+             <div class="mobile-stack-row" style="font-size:13px;padding:6px 0;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;">
                <span><strong>${escapeHtml(c.subject?.name || '')}</strong> (${escapeHtml(c.group?.name || '')})</span>
                <span style="color:var(--primary);font-weight:600;">${escapeHtml(c.period_time || '')}</span>
              </div>`
@@ -6247,13 +6257,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+  const userAvatarBtn = document.querySelector('.user-pill');
   const sidebar = document.getElementById('sidebar');
   const backdrop = document.getElementById('sidebarBackdrop');
 
-  if (mobileMenuBtn && sidebar && backdrop) {
-    mobileMenuBtn.addEventListener('click', () => {
+  if (sidebar && backdrop) {
+    const toggleDrawer = () => {
       sidebar.classList.toggle('open');
       backdrop.classList.toggle('show');
+    };
+    mobileMenuBtn?.addEventListener('click', toggleDrawer);
+    userAvatarBtn?.addEventListener('click', () => {
+      if (window.innerWidth <= 900) toggleDrawer();
     });
     backdrop.addEventListener('click', () => {
       sidebar.classList.remove('open');
