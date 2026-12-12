@@ -1413,7 +1413,7 @@ async function renderUsersTab(roleFilter = null) {
              </div>
            </div>`;
       const html = `
-        <form id="editUserAvatarForm" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px;border-radius:12px;background:#f8fafc;border:1px solid var(--border);margin-bottom:16px;">
+        <form id="editUserAvatarForm" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px;border-radius:12px;background:var(--surface);border:1px solid var(--surface-border);margin-bottom:16px;">
           ${avatarBadgeHtml(u, 48)}
           <div style="flex:0 1 280px;min-width:190px;">
             <input name="avatar" type="file" accept="image/png,image/jpeg,image/webp" class="form-control" required />
@@ -2057,7 +2057,7 @@ function renderSettings() {
           </div>
           <div class="form-group"><label>Phone</label><input name="phone" class="form-control" placeholder="e.g. +91 98765 43210" value="${escapeHtml(c.phone || '')}" /></div>
           <div class="form-group"><label>Email</label><input name="email" type="email" class="form-control" placeholder="e.g. info@institute.edu" value="${escapeHtml(c.email || '')}" /></div>
-          <div style="grid-column:span 2;display:grid;grid-template-columns:1fr 1.5fr;gap:16px;align-items:start;">
+          <div class="settings-contact-fields" style="grid-column:span 2;display:grid;grid-template-columns:1fr 1.5fr;gap:16px;align-items:start;">
             <div class="form-group"><label>Low Attendance (%)</label><input name="lowAttendanceThreshold" type="number" class="form-control" value="${c.lowAttendanceThreshold}" min="1" max="100" required /></div>
             <div class="form-group">
               <label>Guardian Contact Fields</label>
