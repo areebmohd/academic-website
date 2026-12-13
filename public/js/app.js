@@ -1045,7 +1045,7 @@ async function renderStudentsTab() {
             <input id="bpSession" class="form-control" placeholder="e.g. 2027-28" />
           </div>
         </div>
-        <div style="background:var(--surface);border-radius:14px;padding:14px;">
+        <div style="background:var(--surface);border:1px solid var(--surface-border);border-radius:14px;padding:14px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
             <strong>Students to Promote</strong>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
@@ -2107,14 +2107,14 @@ function renderSettings() {
         </div>
         <div class="form-group" style="margin-bottom:0;">
           <label>Holidays (Pick date from calendar)</label>
-          <div style="max-width:240px;"><input id="holidayPickerInput" type="date" class="form-control" /></div>
+          <div class="holiday-picker-wrap" style="max-width:240px;"><input id="holidayPickerInput" type="date" class="form-control" /></div>
           <div id="holidayChipsWrap" class="holiday-chips"></div>
         </div>
       </div>
 
       <div class="card">
         <div class="card-header"><h3>Enabled Modules (Feature Flags)</h3></div>
-        <div class="profile-grid">${modulesHtml}</div>
+        <div id="settingsModulesGrid" class="profile-grid">${modulesHtml}</div>
       </div>
 
       <button type="submit" class="btn btn-primary">Save Settings</button>

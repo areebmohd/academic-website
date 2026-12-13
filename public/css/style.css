@@ -259,7 +259,16 @@ body {
   min-height: 44px;
 }
 
-.auth-card .form-control:focus {
+.auth-card input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: var(--text) !important;
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+.form-control:focus {
   background: transparent;
   border-color: var(--muted);
   box-shadow: none;
@@ -403,7 +412,16 @@ input[type="number"] {
 }
 
 .card .form-control:focus,
-.modal-card .form-control:focus {
+.modal-card input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: var(--text) !important;
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+.form-control:focus {
   background: transparent;
   border-color: var(--muted);
   box-shadow: none;
@@ -473,6 +491,15 @@ input[type="radio"] {
   background-size: 12px 12px;
   background-position: center;
   background-repeat: no-repeat;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: var(--text) !important;
+  transition: background-color 9999s ease-in-out 0s;
 }
 
 .form-control:focus {
@@ -2188,7 +2215,7 @@ tbody tr:last-child td {
   }
   .card {
     box-shadow: none;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--surface-border);
   }
 }
 
@@ -2330,9 +2357,25 @@ tbody tr:last-child td {
     left: 0;
     bottom: 0;
     height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 14px 12px;
     z-index: 50;
     transform: translateX(-100%);
     transition: transform 0.22s ease;
+  }
+  .sidebar .nav-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .sidebar .sidebar-footer {
+    flex-shrink: 0;
+    margin-top: auto;
+    padding-top: 8px;
+    padding-bottom: env(safe-area-inset-bottom, 6px);
   }
   .sidebar.open {
     transform: translateX(0);
@@ -2687,11 +2730,20 @@ tbody tr:last-child td {
   .wizard-step-label {
     font-size: 11px;
   }
+  #modulesGrid,
+  #settingsModulesGrid {
+    grid-template-columns: 1fr;
+  }
+  .holiday-picker-wrap {
+    max-width: 100% !important;
+  }
   .wizard-footer {
-    flex-direction: column-reverse;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
   }
   .wizard-footer .btn {
-    width: 100%;
+    width: auto;
   }
 }
 
@@ -3420,8 +3472,13 @@ tbody tr:last-child td {
 /* ==================== SETUP WIZARD ==================== */
 .wizard-shell {
   min-height: 100vh;
-  padding: 32px 16px;
-  background: var(--bg);
+  padding: 36px 16px;
+  background-color: #f8faff;
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(37, 87, 246, 0.12) 0%, transparent 42%),
+    radial-gradient(circle at 88% 82%, rgba(37, 87, 246, 0.09) 0%, transparent 44%),
+    radial-gradient(#dbe3f4 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -3430,22 +3487,22 @@ tbody tr:last-child td {
 .wizard-card {
   width: 100%;
   max-width: 820px;
-  background: var(--surface);
-  border: 1px solid var(--surface-border);
-  border-radius: 18px;
-  padding: 28px;
-  box-shadow: var(--shadow-md);
+  background: #ffffff;
+  border: 1px solid #eef2ff;
+  border-radius: 26px;
+  padding: 32px;
+  box-shadow: 0 22px 50px rgba(37, 87, 246, 0.08), 0 4px 16px rgba(17, 17, 17, 0.04);
 }
 
 .wizard-stepper {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 10px;
-  margin: 22px 0 24px;
-  padding: 14px;
-  border-radius: 14px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  margin: 18px 0 22px;
+  padding: 8px 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
 }
 
 .wizard-step {
@@ -3510,10 +3567,58 @@ tbody tr:last-child td {
 }
 
 .wizard-pane-box {
-  background: var(--surface);
-  border: 1px solid var(--surface-border);
-  border-radius: 14px;
-  padding: 20px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+}
+
+.wizard-card .form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 640px) {
+  .wizard-card .form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.wizard-card .form-group label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.wizard-card .form-control {
+  background: transparent;
+  border: 1px solid var(--muted);
+  border-radius: 12px;
+  padding: 10px 14px;
+  min-height: 44px;
+}
+
+.wizard-card .custom-select-trigger,
+.wizard-card .custom-select.open .custom-select-trigger {
+  background: transparent;
+  border-color: var(--muted);
+  border-radius: 12px;
+  min-height: 44px;
+  box-shadow: none;
+}
+
+.wizard-card input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: var(--text) !important;
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+.form-control:focus {
+  background: transparent;
+  border-color: var(--muted);
+  box-shadow: none;
 }
 
 .wizard-footer {
@@ -3523,5 +3628,5 @@ tbody tr:last-child td {
   gap: 12px;
   margin-top: 22px;
   padding-top: 18px;
-  border-top: 1px solid var(--border);
+  border-top: none;
 }
