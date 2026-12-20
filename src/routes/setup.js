@@ -70,6 +70,10 @@ router.get('/status', async (req, res, next) => {
 
 router.post(
   '/complete',
+  async (req, res, next) => {
+    if (await isSetupLocked()) return sendError(res, 403, 'SETUP_LOCKED', 'Setup already completed');
+    next();
+  },
   upload.fields([{ name: 'logo', maxCount: 1 }, { name: 'signature', maxCount: 1 }]),
   async (req, res, next) => {
     try {
@@ -106,12 +110,16 @@ router.post(
       let createdSetting;
       let createdAdmin;
 
-      await sequelize.transaction(async (t) => {
+      await sequelize.transaction({ type: 'IMMEDIATE' }, async (t) => {
+        if (sequelize.getDialect() === 'postgres') {
+          await sequelize.query('LOCK TABLE settings IN EXCLUSIVE MODE', { transaction: t });
+        }
         for (const roleName of ['admin', 'teacher', 'student']) {
           await Role.findOrCreate({ where: { name: roleName }, defaults: { name: roleName }, transaction: t });
         }
 
         const existingSetting = await Setting.findOne({ order: [['id', 'ASC']], transaction: t });
+        if (existingSetting?.is_setup_complete) throw Object.assign(new Error('Setup already completed'), { status: 403, code: 'SETUP_LOCKED' });
         const settingPayload = {
           institute_type: data.instituteType,
           institute_name: data.instituteName,
@@ -136,7 +144,7 @@ router.post(
           ? await existingSetting.update(settingPayload, { transaction: t })
           : await Setting.create(settingPayload, { transaction: t });
 
-        const passwordHash = bcrypt.hashSync(data.adminPassword, 10);
+        const passwordHash = await bcrypt.hash(data.adminPassword, 10);
         createdAdmin = await User.create(
           {
             name: data.adminName,

@@ -44,6 +44,25 @@ async function apiRequest(url, options = {}) {
   return data;
 }
 
+async function apiList(url) {
+  const first = await apiRequest(url);
+  if (!first.pagination) return first;
+  const { total, limit } = first.pagination;
+  const query = new URL(url, window.location.origin);
+  for (let page = 2; (page - 1) * limit < total; page += 1) {
+    query.searchParams.set('page', page);
+    const next = await apiRequest(query.pathname + query.search);
+    if (!next.items.length) break;
+    first.items.push(...next.items);
+  }
+  return first;
+}
+
+function localDate(date = new Date()) {
+  const offset = date.getTimezoneOffset() * 60000;
+  return new Date(date.getTime() - offset).toISOString().slice(0, 10);
+}
+
 function escapeHtml(value) {
   if (value === null || value === undefined) return '';
   return String(value)

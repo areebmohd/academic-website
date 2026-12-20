@@ -1,3 +1,4 @@
+const { today } = require('../utils/date');
 const express = require('express');
 const { Op } = require('sequelize');
 const { z } = require('zod');
@@ -150,7 +151,7 @@ router.post('/', requireAuth, requirePermission('syllabus:manage'), validateBody
     await logActivity({
       userId: req.authUser.id,
       action: 'CREATE',
-      entity: 'SyllabusTopic',
+      entityType: 'SyllabusTopic',
       entityId: item.id,
       details: { group_id, subject_id, title, unit_order },
     });
@@ -184,7 +185,7 @@ router.put('/:id', requireAuth, requirePermission('syllabus:manage'), validateBo
     if (data.status !== undefined) {
       updates.status = data.status;
       if (data.status === 'completed') {
-        updates.completed_date = data.completed_date || item.completed_date || new Date().toISOString().slice(0, 10);
+        updates.completed_date = data.completed_date || item.completed_date || today();
       } else {
         updates.completed_date = null;
       }
@@ -197,7 +198,7 @@ router.put('/:id', requireAuth, requirePermission('syllabus:manage'), validateBo
     await logActivity({
       userId: req.authUser.id,
       action: 'UPDATE',
-      entity: 'SyllabusTopic',
+      entityType: 'SyllabusTopic',
       entityId: item.id,
       details: updates,
     });
@@ -228,7 +229,7 @@ router.delete('/:id', requireAuth, requirePermission('syllabus:manage'), async (
     await logActivity({
       userId: req.authUser.id,
       action: 'DELETE',
-      entity: 'SyllabusTopic',
+      entityType: 'SyllabusTopic',
       entityId: item.id,
       details: { title: item.title, group_id: item.group_id, subject_id: item.subject_id },
     });

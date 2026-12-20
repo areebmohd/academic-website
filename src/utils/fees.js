@@ -1,17 +1,16 @@
 const PDFDocument = require('pdfkit');
 
 function computeFeeTotals(totalAmount, discountAmount = 0, paidAmount = 0) {
-  const total = Math.max(0, Number(totalAmount) || 0);
-  const discount = Math.min(total, Math.max(0, Number(discountAmount) || 0));
-  const net = Math.max(0, total - discount);
-  const paid = Math.min(net, Math.max(0, Number(paidAmount) || 0));
-  const pending = Math.max(0, net - paid);
-
-  let status = 'pending';
-  if (paid >= net && net > 0) status = 'paid';
-  else if (paid > 0) status = 'partial';
-
-  return { total, discount, net, paid, pending, status };
+  const cents = (value) => Math.max(0, Math.round((Number(value) || 0) * 100));
+  const total = cents(totalAmount);
+  const discount = Math.min(total, cents(discountAmount));
+  const net = total - discount;
+  const paid = Math.min(net, cents(paidAmount));
+  const status = paid === net ? 'paid' : paid > 0 ? 'partial' : 'pending';
+  return {
+    total: total / 100, discount: discount / 100, net: net / 100,
+    paid: paid / 100, pending: (net - paid) / 100, status,
+  };
 }
 
 function streamFeeReceiptPdf(res, { config, receipt, payment, assignment, student }) {

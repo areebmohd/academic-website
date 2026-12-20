@@ -1,3 +1,6 @@
+const { registerEdit, checkEdit } = require('../middleware/edit');
+const { readCsv } = require('../utils/csv');
+const { teaches, enrolled } = require('../auth/scope');
 const express = require('express');
 const { Op } = require('sequelize');
 const { z } = require('zod');
@@ -17,7 +20,7 @@ const examSchema = z.object({
   group_id: z.coerce.number().int().positive(),
   subject_id: z.coerce.number().int().positive(),
   title: z.string().trim().min(2).max(200),
-  exam_type: z.enum(['unit_test', 'mid_term', 'final', 'custom']).default('unit_test'),
+  exam_type: z.enum(['unit_test', 'mid_term', 'midterm', 'quiz', 'final', 'custom']).default('unit_test'),
   exam_date: z.string().trim().min(4).max(20),
   max_marks: z.coerce.number().positive().default(100),
 });
@@ -167,6 +170,7 @@ router.post('/marks', requireAuth, validateBody(markSchema), async (req, res, ne
       }
     }
 
+    if (!await enrolled(data.student_id, exam.group_id)) return sendError(res, 403, 'FORBIDDEN', 'Student is not enrolled in this group');
     const marksVal = data.appeared && data.marks_obtained !== undefined && data.marks_obtained !== null
       ? Number(data.marks_obtained)
       : null;
@@ -197,25 +201,29 @@ router.post('/marks/import-csv', requireAuth, validateBody(csvMarksSchema), asyn
     const exam = await Exam.findByPk(req.validatedBody.exam_id);
     if (!exam) return sendError(res, 404, 'NOT_FOUND', 'Exam not found');
 
-    const lines = req.validatedBody.csv.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    if (lines.length < 2) return sendError(res, 400, 'INVALID_CSV', 'CSV must have header and rows');
-
-    const headers = lines[0].split(',').map((h) => h.trim().toLowerCase());
+    if (!await teaches(req.authUser, exam.group_id)) return sendError(res, 403, 'FORBIDDEN', 'Not assigned to this group');
+    const rows = readCsv(req.validatedBody.csv, ['roll_number', 'marks_obtained']);
     let savedCount = 0;
 
     await sequelize.transaction(async (t) => {
-      for (let i = 1; i < lines.length; i += 1) {
-        const cols = lines[i].split(',').map((c) => c.trim());
-        const row = {};
-        headers.forEach((h, idx) => { row[h] = cols[idx] || ''; });
-        if (!row.roll_number) continue;
+      const roster = await Student.findAll({
+        include: [{ model: Enrollment, as: 'enrollments', where: { group_id: exam.group_id, status: 'active' } }],
+        transaction: t,
+      });
+      const students = new Map(roster.map((s) => [s.roll_number, s]));
+      for (const row of rows) {
+        const student = students.get(row.roll_number);
+        if (!student) throw Object.assign(new Error('Student not enrolled in exam group'), { status: 400, code: 'INVALID_ROSTER' });
 
-        const student = await Student.findOne({ where: { roll_number: row.roll_number }, transaction: t });
-        if (!student) continue;
-
-        const appeared = row.appeared === '' ? true : row.appeared !== 'false' && row.appeared !== '0';
+        const attendance = (row.appeared || '').toLowerCase();
+        if (!['', 'true', 'false', '1', '0'].includes(attendance)) {
+          throw Object.assign(new Error('Invalid appeared value'), { status: 400, code: 'INVALID_CSV' });
+        }
+        const appeared = !['false', '0'].includes(attendance);
         const marksVal = appeared && row.marks_obtained !== '' ? Number(row.marks_obtained) : null;
-        if (marksVal !== null && (Number.isNaN(marksVal) || marksVal < 0 || marksVal > exam.max_marks)) continue;
+        if (marksVal !== null && (Number.isNaN(marksVal) || marksVal < 0 || marksVal > exam.max_marks)) {
+          throw Object.assign(new Error('Marks outside exam range'), { status: 400, code: 'INVALID_MARKS' });
+        }
 
         const existing = await Mark.findOne({ where: { exam_id: exam.id, student_id: student.id }, transaction: t });
         if (existing) {
@@ -233,7 +241,7 @@ router.post('/marks/import-csv', requireAuth, validateBody(csvMarksSchema), asyn
   }
 });
 
-async function buildReportCardData(studentId) {
+async function buildReportCardData(studentId, user) {
   const cfg = await getEffectiveConfig();
   const student = await Student.findByPk(studentId, {
     include: [
@@ -244,6 +252,9 @@ async function buildReportCardData(studentId) {
   if (!student) return null;
 
   const activeEnr = (student.enrollments || [])[0];
+  if (!user.roles.includes('admin') && student.user_id !== user.id && (!activeEnr || !await teaches(user, activeEnr.group_id))) {
+    throw Object.assign(new Error('Student not assigned'), { status: 403, code: 'FORBIDDEN' });
+  }
   const groupId = activeEnr?.group_id;
   const exams = groupId
     ? await Exam.findAll({
@@ -308,7 +319,7 @@ router.get('/report-card/:studentId', requireAuth, async (req, res, next) => {
       }
     }
 
-    const report = await buildReportCardData(targetStuId);
+    const report = await buildReportCardData(targetStuId, req.authUser);
     if (!report) return sendError(res, 404, 'NOT_FOUND', 'Student not found');
     return res.json(report);
   } catch (err) {
@@ -329,7 +340,7 @@ router.get('/report-card/:studentId/pdf', requireAuth, async (req, res, next) =>
       }
     }
 
-    const report = await buildReportCardData(targetStuId);
+    const report = await buildReportCardData(targetStuId, req.authUser);
     if (!report) return sendError(res, 404, 'NOT_FOUND', 'Student not found');
     return streamResultCardPdf(res, report);
   } catch (err) {
@@ -365,16 +376,17 @@ router.get('/rank-list/:groupId', requireAuth, async (req, res, next) => {
     const exams = await Exam.findAll({ where: examWhere, include: [{ model: Mark, as: 'marks' }] });
     const cfg = await getEffectiveConfig();
 
+    const indexed = exams.map((exam) => ({
+      max: Number(exam.max_marks), marks: new Map(exam.marks.map((m) => [m.student_id, m])),
+    }));
     const rawEntries = enrollments.map((enr) => {
       let totalObtained = 0;
       let totalMax = 0;
-      for (const ex of exams) {
-        const m = (ex.marks || []).find((mk) => mk.student_id === enr.student_id);
-        if (m) {
-          totalMax += Number(ex.max_marks);
-          if (m.appeared && m.marks_obtained !== null) {
-            totalObtained += Number(m.marks_obtained);
-          }
+      for (const exam of indexed) {
+        const m = exam.marks.get(enr.student_id);
+        if (m?.appeared && m.marks_obtained !== null) {
+          totalMax += exam.max;
+          totalObtained += Number(m.marks_obtained);
         }
       }
       const metrics = computeGradeMetrics(totalObtained, totalMax, cfg.grading);
@@ -392,6 +404,17 @@ router.get('/rank-list/:groupId', requireAuth, async (req, res, next) => {
   } catch (err) {
     return next(err);
   }
+});
+
+registerEdit(router, '/exams/:id', Exam, examSchema.pick({ title: true, exam_type: true, exam_date: true, max_marks: true })
+  .extend({ exam_date: z.iso.date() }), {
+  permission: ['results:manage', 'results:manage_assigned'],
+  owns: (user, row) => teaches(user, row.group_id),
+  async prepare(row, fields, transaction) {
+    if (fields.max_marks !== row.max_marks) {
+      checkEdit(!await Mark.count({ where: { exam_id: row.id }, transaction }), 'Maximum marks are locked after marks entry');
+    }
+  },
 });
 
 module.exports = router;

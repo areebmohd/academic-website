@@ -44,7 +44,8 @@ async function requireAuth(req, res, next) {
 function requirePermission(action) {
   return async (req, res, next) => {
     if (!req.authUser) {
-      return requireAuth(req, res, () => {
+      return requireAuth(req, res, (err) => {
+        if (err) return next(err);
         if (!hasPermission(req.authUser.roles, action)) {
           return sendError(res, 403, 'FORBIDDEN', `Missing permission: ${action}`);
         }

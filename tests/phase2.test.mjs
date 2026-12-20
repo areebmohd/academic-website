@@ -125,6 +125,11 @@ describe('Phase 2: Groups, Subjects, Students, Teachers, CSV & Isolation', () =>
         room: 'R-101',
       });
     expect(tt.status).toBe(201);
+    const clash = await adminAgent.post('/api/timetable').set('X-CSRF-Token', adminCsrf).send({
+      group_id: group1Id, subject_id: subjectId, teacher_id: teacherId, day_of_week: 'Monday',
+      period_time: '09:30 AM - 10:00 AM', room: 'R-102',
+    });
+    expect(clash.status).toBe(409);
   });
 
   it('enrolls students individually and via CSV, then enforces teacher group isolation', async () => {
@@ -150,7 +155,7 @@ describe('Phase 2: Groups, Subjects, Students, Teachers, CSV & Isolation', () =>
         default_group_id: group2Id,
         csv: [
           'name,email,phone,roll_number,group_id,guardian_name,guardian_phone,password',
-          `Meera Stu,meera@greenfield.edu,9000011111,ROLL-201,${group2Id},Parent M,9000022222,Password123`,
+          `"Meera, Stu",meera@greenfield.edu,9000011111,ROLL-201,${group2Id},Parent M,9000022222,Password123`,
         ].join('\n'),
       });
     expect(csvRes.status).toBe(201);

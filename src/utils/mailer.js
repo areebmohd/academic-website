@@ -21,6 +21,10 @@ function getTransporter() {
 async function sendMail({ to, subject, text, html }) {
   const smtp = getTransporter();
   if (!smtp) {
+    if (process.env.NODE_ENV === 'production') {
+      logger.warn('SMTP is not configured. Email delivery skipped');
+      return { mocked: true };
+    }
     logger.info({ to, subject, text }, 'Email preview (SMTP_HOST not configured)');
     return { mocked: true };
   }

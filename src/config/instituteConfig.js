@@ -73,7 +73,6 @@ function formatSettingsRow(row) {
  * Resolve effective configuration from DB settings + institute.config.json + preset defaults.
  */
 async function getEffectiveConfig() {
-  const fileCfg = loadConfigFile();
   let dbRow = null;
   try {
     dbRow = await Setting.findOne({ order: [['id', 'ASC']] });
@@ -85,6 +84,7 @@ async function getEffectiveConfig() {
     return formatSettingsRow(dbRow);
   }
 
+  const fileCfg = loadConfigFile();
   if (fileCfg) {
     const preset = getPreset(fileCfg.instituteType);
     return {

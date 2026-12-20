@@ -103,6 +103,9 @@ describe('Phase 7: Reports, Exports, Activity Logs & Backup', () => {
     const backup = await adminAgent.get('/api/reports/backup');
     expect(backup.status).toBe(200);
     const dump = JSON.parse(backup.text);
+    for (const key of ['academicEvents', 'leaveRequests', 'teacherAttendance', 'teacherSalaries', 'ptmSlots', 'syllabusTopics']) {
+      expect(Array.isArray(dump[key])).toBe(true);
+    }
     expect(dump.users.length).toBe(2);
     expect(dump.users[0].password_hash).toBeUndefined();
   });

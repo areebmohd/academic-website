@@ -1,3 +1,6 @@
+const { registerEdit } = require('../middleware/edit');
+const { teaches } = require('../auth/scope');
+const { z } = require('zod');
 const express = require('express');
 const { Op } = require('sequelize');
 const { StudyDocument, Group, Subject, User, Student, Enrollment } = require('../db/models');
@@ -55,10 +58,13 @@ router.post('/', requireAuth, requirePermission('documents:manage'), upload.sing
   try {
     if (!req.file) return sendError(res, 400, 'FILE_REQUIRED', 'Document file is required');
     const title = (req.body?.title || req.file.originalname || 'Document').trim();
-    const docType = ['notes', 'syllabus', 'question_paper', 'other'].includes(req.body?.doc_type)
+    const docType = ['notes', 'syllabus', 'question_paper', 'reference', 'pyq', 'other'].includes(req.body?.doc_type)
       ? req.body.doc_type
       : 'notes';
 
+    if (req.body.group_id && !await teaches(req.authUser, Number(req.body.group_id))) {
+      return sendError(res, 403, 'FORBIDDEN', 'Not assigned to this group');
+    }
     const item = await StudyDocument.create({
       group_id: req.body?.group_id ? Number(req.body.group_id) : null,
       subject_id: req.body?.subject_id ? Number(req.body.subject_id) : null,
@@ -76,12 +82,23 @@ router.post('/', requireAuth, requirePermission('documents:manage'), upload.sing
 
 router.delete('/:id', requireAuth, requirePermission('documents:manage'), async (req, res, next) => {
   try {
-    const deleted = await StudyDocument.destroy({ where: { id: req.params.id } });
+    const where = { id: req.params.id };
+    if (!req.authUser.roles.includes('admin')) where.uploaded_by = req.authUser.id;
+    const deleted = await StudyDocument.destroy({ where });
     if (!deleted) return sendError(res, 404, 'NOT_FOUND', 'Document not found');
     return res.json({ message: 'Document deleted' });
   } catch (err) {
     return next(err);
   }
+});
+
+registerEdit(router, '/:id', StudyDocument, z.object({
+  title: z.string().trim().min(1).max(150),
+  doc_type: z.enum(['notes', 'syllabus', 'question_paper', 'reference', 'pyq', 'other']),
+}), {
+  permission: 'documents:manage',
+  owns: async (user, row) => user.roles.includes('admin') || (row.uploaded_by === user.id
+    && (!row.group_id || await teaches(user, row.group_id))),
 });
 
 module.exports = router;

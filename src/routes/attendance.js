@@ -1,3 +1,5 @@
+const { registerEdit } = require('../middleware/edit');
+const { teaches } = require('../auth/scope');
 const express = require('express');
 const { Op } = require('sequelize');
 const { z } = require('zod');
@@ -15,7 +17,7 @@ router.use(requireFeature('attendance'));
 const bulkAttendanceSchema = z.object({
   group_id: z.coerce.number().int().positive(),
   subject_id: z.coerce.number().int().positive().nullable().optional(),
-  date: z.string().trim().min(8).max(20),
+  date: z.iso.date(),
   notify_absent: z.boolean().optional().default(false),
   entries: z
     .array(
@@ -109,44 +111,25 @@ router.post(
         }
       }
 
-      const absentStudentIds = [];
-
-      await sequelize.transaction(async (t) => {
+      const ids = entries.map((entry) => entry.student_id);
+      if (new Set(ids).size !== ids.length) return sendError(res, 400, 'DUPLICATE_STUDENT', 'Duplicate attendance entry');
+      const absentStudentIds = entries.filter((e) => e.status === 'absent').map((e) => e.student_id);
+      await sequelize.transaction({ type: 'IMMEDIATE' }, async (transaction) => {
+        const count = await Enrollment.count({
+          where: { group_id, student_id: ids, status: 'active' }, distinct: true, col: 'student_id', transaction,
+        });
+        if (count !== ids.length) throw Object.assign(new Error('Student not enrolled in group'), { status: 403, code: 'FORBIDDEN' });
+        const key = { group_id, subject_id: subject_id || null, date };
+        const existing = await Attendance.findAll({ where: { ...key, student_id: ids }, transaction });
+        const byStudent = new Map(existing.map((a) => [a.student_id, a]));
+        const inserts = [];
         for (const entry of entries) {
-          const existing = await Attendance.findOne({
-            where: {
-              student_id: entry.student_id,
-              group_id,
-              subject_id: subject_id || null,
-              date,
-            },
-            transaction: t,
-          });
-
-          if (existing) {
-            await existing.update(
-              { status: entry.status, remarks: entry.remarks || null, marked_by: req.authUser.id },
-              { transaction: t }
-            );
-          } else {
-            await Attendance.create(
-              {
-                student_id: entry.student_id,
-                group_id,
-                subject_id: subject_id || null,
-                date,
-                status: entry.status,
-                remarks: entry.remarks || null,
-                marked_by: req.authUser.id,
-              },
-              { transaction: t }
-            );
-          }
-
-          if (entry.status === 'absent') {
-            absentStudentIds.push(entry.student_id);
-          }
+          const values = { status: entry.status, remarks: entry.remarks || null, marked_by: req.authUser.id };
+          const record = byStudent.get(entry.student_id);
+          if (record) await record.update(values, { transaction });
+          else inserts.push({ ...key, ...values, student_id: entry.student_id });
         }
+        if (inserts.length) await Attendance.bulkCreate(inserts, { transaction });
       });
 
       if (notify_absent && absentStudentIds.length > 0) {
@@ -254,6 +237,14 @@ router.get('/report', requireAuth, async (req, res, next) => {
   } catch (err) {
     return next(err);
   }
+});
+
+registerEdit(router, '/:id', Attendance, bulkAttendanceSchema.shape.entries.element.pick({ status: true, remarks: true }), {
+  permission: 'attendance:mark',
+  owns: (user, row) => teaches(user, row.group_id),
+  prepare(row, fields, transaction, user) {
+    fields.marked_by = user.id;
+  },
 });
 
 module.exports = router;

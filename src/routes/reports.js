@@ -1,3 +1,5 @@
+const { today } = require('../utils/date');
+const { exportRecords } = require('../db/backup');
 const express = require('express');
 const PDFDocument = require('pdfkit');
 const { Op } = require('sequelize');
@@ -46,6 +48,18 @@ const { sendError } = require('../utils/errors');
 
 const router = express.Router();
 
+async function aggregateStatus(model, success) {
+  const { fn, col } = require('sequelize');
+  const groups = await model.findAll({ attributes: ['status', [fn('COUNT', col('id')), 'n']], group: ['status'], raw: true });
+  let total = 0;
+  let completed = 0;
+  for (const row of groups) {
+    total += Number(row.n);
+    if (success.includes(row.status)) completed += Number(row.n);
+  }
+  return { total, completed, percent: total ? Math.round(100 * completed / total) : 0 };
+}
+
 function csvEscape(val) {
   const s = String(val ?? '');
   if (s.includes(',') || s.includes('"') || s.includes('\n')) {
@@ -84,8 +98,10 @@ router.get('/dashboard', requireAuth, async (req, res, next) => {
         bookedSlots,
         attAll,
         tchAttAll,
-        feesAll,
-        salariesAll,
+        paidSum,
+        netSum,
+        paidSalary,
+        pendingSalary,
         syllabusAll,
       ] = await Promise.all([
         Student.count(),
@@ -101,28 +117,23 @@ router.get('/dashboard', requireAuth, async (req, res, next) => {
         Notice.count(),
         PtmSlot.count({ where: { status: 'open' } }),
         PtmSlot.count({ where: { status: 'booked' } }),
-        Attendance.findAll({ attributes: ['status'] }),
-        TeacherAttendance.findAll({ attributes: ['status'] }),
-        FeeAssignment.findAll({ attributes: ['net_amount', 'paid_amount'] }),
-        TeacherSalary.findAll({ attributes: ['net_salary', 'status'] }),
-        SyllabusTopic.findAll({ attributes: ['status'] }),
+        aggregateStatus(Attendance, ['present', 'late']),
+        aggregateStatus(TeacherAttendance, ['present', 'late']),
+        FeeAssignment.sum('paid_amount'),
+        FeeAssignment.sum('net_amount'),
+        TeacherSalary.sum('net_salary', { where: { status: 'paid' } }),
+        TeacherSalary.sum('net_salary', { where: { status: { [Op.ne]: 'paid' } } }),
+        aggregateStatus(SyllabusTopic, ['completed']),
       ]);
 
-      const attAttended = attAll.filter((a) => a.status === 'present' || a.status === 'late').length;
-      const attendanceAverage = attAll.length > 0 ? Math.round((attAttended / attAll.length) * 100) : 0;
-
-      const tchAttended = tchAttAll.filter((a) => a.status === 'present' || a.status === 'late').length;
-      const teacherAttendanceAverage = tchAttAll.length > 0 ? Math.round((tchAttended / tchAttAll.length) * 100) : 0;
-
-      const feesCollected = feesAll.reduce((s, f) => s + Number(f.paid_amount), 0);
-      const feesNet = feesAll.reduce((s, f) => s + Number(f.net_amount), 0);
-      const feesDue = Math.max(0, feesNet - feesCollected);
-
-      const salariesPaid = salariesAll.filter((s) => s.status === 'paid').reduce((sum, s) => sum + Number(s.net_salary), 0);
-      const salariesPending = salariesAll.filter((s) => s.status !== 'paid').reduce((sum, s) => sum + Number(s.net_salary), 0);
-
-      const sylDone = syllabusAll.filter((t) => t.status === 'completed').length;
-      const syllabusPercent = syllabusAll.length > 0 ? Math.round((sylDone / syllabusAll.length) * 100) : 0;
+      const attendanceAverage = attAll.percent;
+      const teacherAttendanceAverage = tchAttAll.percent;
+      const feesCollected = Number(paidSum || 0);
+      const feesDue = Math.max(0, Number(netSum || 0) - feesCollected);
+      const salariesPaid = Number(paidSalary || 0);
+      const salariesPending = Number(pendingSalary || 0);
+      const sylDone = syllabusAll.completed;
+      const syllabusPercent = syllabusAll.percent;
 
       return res.json({
         scope: 'admin',
@@ -146,7 +157,7 @@ router.get('/dashboard', requireAuth, async (req, res, next) => {
           totalNotices,
           openSlots,
           bookedSlots,
-          syllabusTotal: syllabusAll.length,
+          syllabusTotal: syllabusAll.total,
           syllabusCompleted: sylDone,
           syllabusPercent,
         },
@@ -276,7 +287,7 @@ router.get('/dashboard', requireAuth, async (req, res, next) => {
     const feesDue = Math.max(0, fees.reduce((s, f) => s + Number(f.net_amount), 0) - feesPaid);
 
     const marksObt = marks.reduce((s, m) => s + (m.appeared && m.marks_obtained !== null ? Number(m.marks_obtained) : 0), 0);
-    const marksMax = marks.reduce((s, m) => s + Number(m.exam?.max_marks || 0), 0);
+    const marksMax = marks.filter((m) => m.appeared && m.marks_obtained !== null).reduce((s, m) => s + Number(m.exam?.max_marks || 0), 0);
     const examPercent = marksMax > 0 ? Math.round((marksObt / marksMax) * 100) : 0;
 
     const sylDone = sylTopics.filter((t) => t.status === 'completed').length;
@@ -491,7 +502,7 @@ router.get('/export/pdf', requireAuth, requirePermission('reports:read'), async 
       .font('Helvetica')
       .fillColor('#6b7280')
       .text(
-        `${config.labels.session} ${config.academicSession}  |  ${config.instituteType.toUpperCase()}  |  Generated ${new Date().toISOString().slice(0, 10)}`,
+        `${config.labels.session} ${config.academicSession}  |  ${config.instituteType.toUpperCase()}  |  Generated ${today()}`,
         { align: 'center' }
       );
     if (config.phone || config.email || config.address) {
@@ -644,104 +655,8 @@ router.get('/activity-logs', requireAuth, requirePermission('activity:read'), as
 
 router.get('/backup', requireAuth, requirePermission('backup:export'), async (req, res, next) => {
   try {
-    const [
-      settings,
-      users,
-      roles,
-      userRoles,
-      groups,
-      subjects,
-      groupSubjects,
-      teacherAssignments,
-      students,
-      enrollments,
-      timetableSlots,
-      userDocuments,
-      attendance,
-      notices,
-      noticeRecipients,
-      assignments,
-      submissions,
-      quizzes,
-      quizQuestions,
-      quizAttempts,
-      exams,
-      marks,
-      feeStructures,
-      fees,
-      payments,
-      receipts,
-      certificateTemplates,
-      certificates,
-      studyDocuments,
-      activityLogs,
-    ] = await Promise.all([
-      Setting.findAll(),
-      User.findAll({ paranoid: false, attributes: { exclude: ['password_hash'] } }),
-      Role.findAll(),
-      UserRole.findAll(),
-      Group.findAll(),
-      Subject.findAll(),
-      GroupSubject.findAll(),
-      TeacherAssignment.findAll(),
-      Student.findAll(),
-      Enrollment.findAll(),
-      TimetableSlot.findAll(),
-      UserDocument.findAll(),
-      Attendance.findAll(),
-      Notice.findAll(),
-      NoticeRecipient.findAll(),
-      Assignment.findAll(),
-      Submission.findAll(),
-      Quiz.findAll(),
-      QuizQuestion.findAll(),
-      QuizAttempt.findAll(),
-      Exam.findAll(),
-      Mark.findAll(),
-      FeeStructure.findAll(),
-      FeeAssignment.findAll(),
-      Payment.findAll(),
-      Receipt.findAll(),
-      CertificateTemplate.findAll(),
-      Certificate.findAll(),
-      StudyDocument.findAll(),
-      ActivityLog.findAll({ order: [['id', 'DESC']] }),
-    ]);
-
-    const dump = {
-      exportedAt: new Date().toISOString(),
-      settings,
-      users,
-      roles,
-      userRoles,
-      groups,
-      subjects,
-      groupSubjects,
-      teacherAssignments,
-      students,
-      enrollments,
-      timetableSlots,
-      userDocuments,
-      attendance,
-      notices,
-      noticeRecipients,
-      assignments,
-      submissions,
-      quizzes,
-      quizQuestions,
-      quizAttempts,
-      exams,
-      marks,
-      feeStructures,
-      fees,
-      payments,
-      receipts,
-      certificateTemplates,
-      certificates,
-      studyDocuments,
-      activityLogs,
-    };
-
+    const dump = await exportRecords();
+    res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', `attachment; filename="backup-${Date.now()}.json"`);
     return res.send(JSON.stringify(dump, null, 2));

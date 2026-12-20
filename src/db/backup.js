@@ -33,13 +33,17 @@ const {
   Certificate,
   StudyDocument,
   ActivityLog,
+  AcademicEvent,
+  LeaveRequest,
+  SyllabusTopic,
+  PtmSlot,
+  TeacherAttendance,
+  TeacherSalary,
+  QuizStart,
 } = require('./models');
 
-async function createBackup() {
-  const backupDir = path.resolve(process.cwd(), 'backups');
-  if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
-
-  const dump = {
+async function exportRecords() {
+  return {
     exportedAt: new Date().toISOString(),
     settings: await Setting.findAll(),
     users: await User.findAll({ paranoid: false, attributes: { exclude: ['password_hash'] } }),
@@ -70,12 +74,46 @@ async function createBackup() {
     certificateTemplates: await CertificateTemplate.findAll(),
     certificates: await Certificate.findAll(),
     studyDocuments: await StudyDocument.findAll(),
+    academicEvents: await AcademicEvent.findAll(),
+    leaveRequests: await LeaveRequest.findAll(),
+    syllabusTopics: await SyllabusTopic.findAll(),
+    ptmSlots: await PtmSlot.findAll(),
+    teacherAttendance: await TeacherAttendance.findAll(),
+    teacherSalaries: await TeacherSalary.findAll(),
+    quizStarts: await QuizStart.findAll(),
     activityLogs: await ActivityLog.findAll({ order: [['id', 'DESC']] }),
   };
+}
 
-  const outFile = path.join(backupDir, `backup-${Date.now()}.json`);
-  fs.writeFileSync(outFile, JSON.stringify(dump, null, 2), 'utf8');
-  return outFile;
+// Run while writes are paused so the database and uploaded files correspond.
+async function createBackup() {
+  const root = path.resolve('backups');
+  const uploads = path.resolve(process.env.UPLOAD_DIR || 'uploads');
+  const config = path.resolve(process.env.CONFIG_PATH || 'institute.config.json');
+  if (root === uploads || root.startsWith(uploads + path.sep)) throw new Error('Backup directory is inside uploads');
+  await fs.promises.mkdir(root, { recursive: true, mode: 0o700 });
+  const dir = await fs.promises.mkdtemp(path.join(root, 'backup-' + Date.now() + '-'));
+  if (sequelize.getDialect() === 'postgres') {
+    const { execFile } = require('node:child_process');
+    const db = new URL(process.env.DATABASE_URL);
+    const password = decodeURIComponent(db.password);
+    db.password = '';
+    const env = { ...process.env, PGPASSWORD: password };
+    if (process.env.DB_SSL === 'true') env.PGSSLMODE = 'verify-full';
+    await require('node:util').promisify(execFile)('pg_dump', [
+      '--no-password', '--format=custom', '--file', path.join(dir, 'database.dump'), db.href,
+    ], { env, windowsHide: true });
+  } else {
+    await fs.promises.access(sequelize.options.storage);
+    await sequelize.query('VACUUM INTO ?', { replacements: [path.join(dir, 'database.sqlite')] });
+  }
+  if (fs.existsSync(config)) await fs.promises.copyFile(config, path.join(dir, 'institute.config.json'));
+  if (fs.existsSync(uploads)) await fs.promises.cp(uploads, path.join(dir, 'uploads'), { recursive: true });
+  else await fs.promises.mkdir(path.join(dir, 'uploads'));
+  await fs.promises.writeFile(path.join(dir, 'complete.json'), JSON.stringify({
+    dialect: sequelize.getDialect(), createdAt: new Date().toISOString(),
+  }));
+  return dir;
 }
 
 if (require.main === module) {
@@ -91,4 +129,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { createBackup };
+module.exports = { createBackup, exportRecords };

@@ -1,3 +1,5 @@
+const { registerEdit, checkEdit } = require('../middleware/edit');
+const { today } = require('../utils/date');
 const express = require('express');
 const { Op } = require('sequelize');
 const { z } = require('zod');
@@ -15,12 +17,19 @@ const { sendError } = require('../utils/errors');
 const router = express.Router();
 router.use(requireFeature('fees'));
 
+const money = z.coerce.number().nonnegative().max(Number.MAX_SAFE_INTEGER / 100).multipleOf(0.01);
+const overdue = () => ({
+  status: { [Op.in]: ['pending', 'partial'] },
+  due_date: { [Op.lt]: today() },
+  net_amount: { [Op.gt]: sequelize.col('paid_amount') },
+});
+
 const structureSchema = z.object({
   group_id: z.coerce.number().int().positive().nullable().optional(),
   title: z.string().trim().min(2).max(200),
-  period: z.enum(['monthly', 'quarterly', 'semester', 'session']).default('session'),
-  amount: z.coerce.number().positive(),
-  due_date: z.string().trim().max(30).optional().nullable(),
+  period: z.enum(['monthly', 'quarterly', 'semester', 'term', 'session']).default('session'),
+  amount: money.positive(),
+  due_date: z.preprocess((d) => d === '' ? null : d, z.iso.date().nullish()),
 });
 
 const assignSchema = z.object({
@@ -28,16 +37,17 @@ const assignSchema = z.object({
   group_id: z.coerce.number().int().positive().optional(),
   fee_structure_id: z.coerce.number().int().positive().optional().nullable(),
   title: z.string().trim().min(2).max(200),
-  total_amount: z.coerce.number().positive(),
-  discount_amount: z.coerce.number().min(0).default(0),
-  due_date: z.string().trim().max(30).optional().nullable(),
+  total_amount: money.positive(),
+  discount_amount: money.default(0),
+  due_date: z.preprocess((d) => d === '' ? null : d, z.iso.date().nullish()),
 }).refine((d) => Boolean(d.student_id || d.group_id), {
   message: 'Either student_id or group_id is required',
 });
 
 const paymentSchema = z.object({
+  request_key: z.string().min(16).max(80).optional(),
   fee_assignment_id: z.coerce.number().int().positive(),
-  amount: z.coerce.number().positive(),
+  amount: money.positive(),
   method: z.enum(['cash', 'upi', 'bank_transfer', 'online']).default('cash'),
   reference_no: z.string().trim().max(100).optional().nullable(),
 });
@@ -118,26 +128,17 @@ router.post('/assignments', requireAuth, requirePermission('fees:manage'), valid
       return sendError(res, 400, 'NO_STUDENTS', 'No target students found for fee assignment');
     }
 
-    const created = [];
-    await sequelize.transaction(async (t) => {
-      for (const sid of targetStudentIds) {
-        const item = await FeeAssignment.create(
-          {
-            student_id: sid,
-            fee_structure_id: data.fee_structure_id || null,
-            title: data.title,
-            total_amount: totals.total,
-            discount_amount: totals.discount,
-            net_amount: totals.net,
-            paid_amount: 0,
-            status: totals.status,
-            due_date: data.due_date || null,
-          },
-          { transaction: t }
-        );
-        created.push(item);
-      }
-    });
+    const created = await FeeAssignment.bulkCreate([...new Set(targetStudentIds)].map((student_id) => ({
+      student_id,
+      fee_structure_id: data.fee_structure_id || null,
+      title: data.title,
+      total_amount: totals.total,
+      discount_amount: totals.discount,
+      net_amount: totals.net,
+      paid_amount: 0,
+      status: totals.status,
+      due_date: data.due_date || null,
+    })), { validate: true });
 
     return res.status(201).json({ items: created, assignedCount: created.length, message: `Fee assigned to ${created.length} student(s)` });
   } catch (err) {
@@ -148,20 +149,21 @@ router.post('/assignments', requireAuth, requirePermission('fees:manage'), valid
 router.post('/payments', requireAuth, requirePermission('fees:manage'), validateBody(paymentSchema), async (req, res, next) => {
   try {
     const data = req.validatedBody;
-    const assignment = await FeeAssignment.findByPk(data.fee_assignment_id);
-    if (!assignment) return sendError(res, 404, 'NOT_FOUND', 'Fee assignment not found');
-
-    const pending = Math.max(0, assignment.net_amount - assignment.paid_amount);
-    if (data.amount > pending) {
-      return sendError(res, 400, 'OVERPAYMENT', `Payment exceeds remaining balance (${pending})`);
-    }
-
     let createdPayment;
     let createdReceipt;
-
-    await sequelize.transaction(async (t) => {
+    await sequelize.transaction({ type: 'IMMEDIATE' }, async (t) => {
+      const assignment = await FeeAssignment.findByPk(data.fee_assignment_id, { transaction: t, lock: t.LOCK.UPDATE });
+      if (!assignment) throw Object.assign(new Error('Fee assignment not found'), { status: 404, code: 'NOT_FOUND' });
+      if (data.request_key && await Payment.count({ where: { request_key: data.request_key }, transaction: t })) {
+        throw Object.assign(new Error('Payment already recorded'), { status: 409, code: 'DUPLICATE_PAYMENT' });
+      }
+      const { pending } = computeFeeTotals(assignment.total_amount, assignment.discount_amount, assignment.paid_amount);
+      if (data.amount > pending) throw Object.assign(new Error('Payment exceeds remaining balance (' + pending + ')'), {
+        status: 400, code: 'OVERPAYMENT',
+      });
       createdPayment = await Payment.create(
         {
+          request_key: data.request_key || null,
           fee_assignment_id: assignment.id,
           student_id: assignment.student_id,
           amount: data.amount,
@@ -172,7 +174,7 @@ router.post('/payments', requireAuth, requirePermission('fees:manage'), validate
         { transaction: t }
       );
 
-      const nextPaid = assignment.paid_amount + data.amount;
+      const nextPaid = Number(assignment.paid_amount) + data.amount;
       const totals = computeFeeTotals(assignment.total_amount, assignment.discount_amount, nextPaid);
       await assignment.update({ paid_amount: totals.paid, status: totals.status }, { transaction: t });
 
@@ -242,7 +244,7 @@ router.get('/receipts/:receiptId/pdf', requireAuth, async (req, res, next) => {
 router.get('/defaulters', requireAuth, requirePermission('fees:read_all'), async (req, res, next) => {
   try {
     const items = await FeeAssignment.findAll({
-      where: { status: { [Op.in]: ['pending', 'partial'] } },
+      where: overdue(),
       include: [
         { model: Student, as: 'student', include: [{ model: User, as: 'user', attributes: ['id', 'name', 'email', 'phone'] }] },
       ],
@@ -251,7 +253,7 @@ router.get('/defaulters', requireAuth, requirePermission('fees:read_all'), async
 
     const formatted = items.map((a) => ({
       ...a.toJSON(),
-      pending_amount: Math.max(0, a.net_amount - a.paid_amount),
+      pending_amount: computeFeeTotals(a.total_amount, a.discount_amount, a.paid_amount).pending,
     }));
 
     return res.json({ items: formatted });
@@ -263,21 +265,21 @@ router.get('/defaulters', requireAuth, requirePermission('fees:read_all'), async
 router.post('/defaulters/remind', requireAuth, requirePermission('fees:manage'), async (req, res, next) => {
   try {
     const items = await FeeAssignment.findAll({
-      where: { status: { [Op.in]: ['pending', 'partial'] } },
+      where: overdue(),
       include: [{ model: Student, as: 'student', include: [{ model: User, as: 'user', attributes: ['name', 'email'] }] }],
     });
 
     let sentCount = 0;
     for (const a of items) {
       const target = a.student?.guardian_email || a.student?.user?.email;
-      const pending = Math.max(0, a.net_amount - a.paid_amount);
+      const pending = computeFeeTotals(a.total_amount, a.discount_amount, a.paid_amount).pending;
       if (target && pending > 0) {
-        await sendMail({
+        const delivery = await sendMail({
           to: target,
           subject: `Fee Reminder: ${a.title}`,
           text: `Pending balance for ${a.student?.user?.name || 'Student'} (${a.title}) is INR ${pending}.`,
         });
-        sentCount += 1;
+        if (!delivery.mocked) sentCount += 1;
       }
     }
 
@@ -285,6 +287,25 @@ router.post('/defaulters/remind', requireAuth, requirePermission('fees:manage'),
   } catch (err) {
     return next(err);
   }
+});
+
+registerEdit(router, '/structures/:id', FeeStructure, structureSchema.omit({ group_id: true }), {
+  permission: 'fees:manage',
+});
+
+registerEdit(router, '/assignments/:id', FeeAssignment, z.object({
+  title: structureSchema.shape.title, due_date: structureSchema.shape.due_date,
+  total_amount: money.positive(), discount_amount: money,
+}), {
+  permission: 'fees:manage',
+  async prepare(row, fields, transaction) {
+    checkEdit(!row.paid_amount && !await Payment.count({ where: { fee_assignment_id: row.id }, transaction }),
+      'Fees with recorded payments are locked');
+    checkEdit(fields.discount_amount <= fields.total_amount, 'Discount cannot exceed the total');
+    const totals = computeFeeTotals(fields.total_amount, fields.discount_amount);
+    fields.net_amount = totals.net;
+    fields.status = totals.status;
+  },
 });
 
 module.exports = router;

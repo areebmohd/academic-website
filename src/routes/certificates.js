@@ -1,3 +1,5 @@
+const { registerEdit, checkEdit } = require('../middleware/edit');
+const { teachesStudent } = require('../auth/scope');
 const express = require('express');
 const crypto = require('crypto');
 const { Op } = require('sequelize');
@@ -125,11 +127,13 @@ router.put(
       if (req.body?.body_text !== undefined) {
         updates.body_text = String(req.body.body_text);
       }
-      if (req.body?.min_attendance_pct !== undefined) {
-        updates.min_attendance_pct = Number(req.body.min_attendance_pct);
-      }
-      if (req.body?.min_marks_pct !== undefined) {
-        updates.min_marks_pct = Number(req.body.min_marks_pct);
+      for (const field of ['min_attendance_pct', 'min_marks_pct']) {
+        if (req.body?.[field] === undefined) continue;
+        const value = Number(req.body[field]);
+        if (!Number.isInteger(value) || value < 0 || value > 100) {
+          return sendError(res, 400, 'VALIDATION_ERROR', 'Percentages must be whole numbers between 0 and 100');
+        }
+        updates[field] = value;
       }
       if (req.body?.positions !== undefined) {
         const nextPos = typeof req.body.positions === 'string' ? JSON.parse(req.body.positions) : req.body.positions;
@@ -209,6 +213,7 @@ router.post('/request', requireAuth, async (req, res, next) => {
 
     let resolvedName = data.student_name || '';
     if (data.student_id) {
+      if (!await teachesStudent(req.authUser, data.student_id)) return sendError(res, 403, 'FORBIDDEN', 'Student not assigned');
       const stu = await Student.findByPk(data.student_id, { include: [{ model: User, as: 'user' }] });
       if (!stu) return sendError(res, 404, 'NOT_FOUND', 'Student not found');
       resolvedName = resolvedName || stu.user?.name || '';
@@ -274,9 +279,16 @@ router.post('/bulk-issue', requireAuth, requirePermission('certificates:approve'
     const template = await CertificateTemplate.findByPk(template_id);
     if (!template) return sendError(res, 404, 'NOT_FOUND', 'Template not found');
 
-    const created = [];
+    const rows = [];
     for (const entry of entries) {
-      const cert = await Certificate.create({
+      if (entry.student_id) {
+        const student = await Student.findByPk(entry.student_id, { include: [{ model: User, as: 'user' }] });
+        if (!student?.user) return sendError(res, 400, 'INVALID_STUDENT', 'Unknown student');
+        const eligibility = await checkCertificateEligibility(student.id, template);
+        if (!eligibility.eligible) return sendError(res, 400, 'NOT_ELIGIBLE', 'Student does not meet eligibility rules');
+        entry.student_name = student.user.name;
+      }
+      rows.push({
         cert_id: generateCertId(),
         template_id: template.id,
         student_id: entry.student_id || null,
@@ -287,8 +299,8 @@ router.post('/bulk-issue', requireAuth, requirePermission('certificates:approve'
         requested_by: req.authUser.id,
         approved_by: req.authUser.id,
       });
-      created.push(cert);
     }
+    const created = await Certificate.bulkCreate(rows, { validate: true });
 
     return res.status(201).json({ items: created, issuedCount: created.length, message: `Issued ${created.length} certificates` });
   } catch (err) {
@@ -332,8 +344,10 @@ router.get('/:id/pdf', requireAuth, async (req, res, next) => {
       return sendError(res, 404, 'NOT_FOUND', 'Approved certificate not found');
     }
 
-    const isAdminOrTeacher = hasPermission(req.authUser.roles, 'certificates:approve') || hasPermission(req.authUser.roles, 'certificates:request');
-    if (!isAdminOrTeacher && cert.student?.user_id !== req.authUser.id) {
+    const canAccess = hasPermission(req.authUser.roles, 'certificates:approve')
+      || (hasPermission(req.authUser.roles, 'certificates:request') && cert.requested_by === req.authUser.id)
+      || cert.student?.user_id === req.authUser.id;
+    if (!canAccess) {
       return sendError(res, 403, 'FORBIDDEN', 'You can only download your own certificate');
     }
 
@@ -375,6 +389,13 @@ router.post('/bulk-pdf', requireAuth, requirePermission('certificates:issue'), a
   } catch (err) {
     return next(err);
   }
+});
+
+registerEdit(router, '/:id', Certificate, requestCertSchema.pick({ course_title: true, issue_date: true })
+  .extend({ issue_date: z.iso.date() }), {
+  permission: ['certificates:approve', 'certificates:request'],
+  owns: (user, row) => user.roles.includes('admin') || row.requested_by === user.id,
+  prepare(row) { checkEdit(row.status === 'requested', 'Issued certificates are locked'); },
 });
 
 module.exports = router;

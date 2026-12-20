@@ -559,8 +559,8 @@ async function renderOverview() {
   );
 
   const [dashRes, ttRes] = await Promise.all([
-    apiRequest('/api/reports/dashboard').catch(() => ({ scope: 'user', metrics: {} })),
-    hasPerm('timetable:read') ? apiRequest('/api/timetable').catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+    apiRequest('/api/reports/dashboard'),
+    hasPerm('timetable:read') ? apiRequest('/api/timetable') : Promise.resolve({ items: [] }),
   ]);
   const dash = dashRes;
   const m = dash.metrics || {};
@@ -721,9 +721,9 @@ async function renderGroupsTab(subMode = 'groups') {
   );
 
   const [groupsRes, subjectsRes, usersRes] = await Promise.all([
-    apiRequest('/api/groups?limit=100'),
-    apiRequest('/api/subjects?limit=100'),
-    hasPerm('users:read') ? apiRequest('/api/users?role=teacher&limit=100') : Promise.resolve({ items: [] }),
+    apiList('/api/groups?limit=100'),
+    apiList('/api/subjects?limit=100'),
+    hasPerm('users:read') ? apiList('/api/users?role=teacher&limit=100') : Promise.resolve({ items: [] }),
   ]);
 
   const groups = groupsRes.items || [];
@@ -747,6 +747,8 @@ async function renderGroupsTab(subMode = 'groups') {
               <button type="button" class="card-text-link primary row-action-toggle">View</button>
               <div class="row-action-menu">
                 <button type="button" class="row-action-item grp-info-btn" data-id="${g.id}">Info</button>
+                ${canManage ? editButton('groups', g) : ''}
+                ${canManage && g.teacherAssignments?.length ? `<button type="button" class="row-action-item edit-teachers-btn" data-id="${g.id}">Edit teachers</button>` : ''}
                 ${canManage ? `<button type="button" class="row-action-item danger grp-archive-btn" data-id="${g.id}">Archive</button>` : ''}
               </div>
             </div>
@@ -767,6 +769,7 @@ async function renderGroupsTab(subMode = 'groups') {
                 <div class="row-action-wrap">
                   <button type="button" class="card-text-link primary row-action-toggle">View</button>
                   <div class="row-action-menu">
+                    ${editButton('subjects', s)}
                     <button type="button" class="row-action-item danger del-sub-btn" data-id="${s.id}">Delete</button>
                   </div>
                 </div>
@@ -852,6 +855,20 @@ async function renderGroupsTab(subMode = 'groups') {
   }
 
   attachTableFilter('grpTable', 'grpSearch');
+  document.querySelectorAll('.edit-teachers-btn').forEach((button) => {
+    button.addEventListener('click', () => {
+      const group = groups.find((g) => g.id === Number(button.dataset.id));
+      const options = teachers.filter((t) => t.is_active).map((t) => [t.id, t.name]);
+      const rows = group.teacherAssignments.map((a) => {
+        const context = [group.name, group.section, a.subject?.name].filter(Boolean).join(' / ');
+        return '<tr><td>' + escapeHtml(a.subject?.name) + '</td><td>' + escapeHtml(a.teacher?.name)
+          + '</td><td>' + editButton('groups/teachers', a, true, { teachers: options, context }) + '</td></tr>';
+      }).join('');
+      openModal('Edit teachers', '<p class="muted">This changes group access. Existing timetable slots are edited separately.</p>'
+        + '<div class="table-wrap"><table><thead><tr><th>Subject</th><th>Teacher</th><th>Action</th></tr></thead><tbody>'
+        + rows + '</tbody></table></div>');
+    });
+  });
 
   document.querySelectorAll('.grp-info-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -946,8 +963,8 @@ async function renderStudentsTab() {
   setHeader('Students', canManage ? `Enroll, import, promote, or transfer students` : `Students enrolled in your assigned ${L('groupPlural', 'groups').toLowerCase()}`);
 
   const [studentsRes, groupsRes] = await Promise.all([
-    apiRequest('/api/users/students?limit=100'),
-    apiRequest('/api/groups?limit=100'),
+    apiList('/api/users/students?limit=100'),
+    apiList('/api/groups?limit=100'),
   ]);
 
   const students = studentsRes.items || [];
@@ -970,6 +987,7 @@ async function renderStudentsTab() {
               <div class="row-action-menu">
                 <button type="button" class="row-action-item stu-info-btn" data-id="${s.id}">Info</button>
                 ${canManage ? `<button type="button" class="row-action-item stu-photo-btn" data-uid="${s.user?.id}" data-name="${escapeHtml(s.user?.name)}">Photo</button>` : ''}
+                ${canManage ? editButton('users', { ...s, ...s.user, id: s.user_id }) : ''}
                 ${canManage ? `<button type="button" class="row-action-item stu-move-btn" data-id="${s.id}">Promote / Transfer</button>` : ''}
               </div>
             </div>
@@ -1204,7 +1222,7 @@ async function renderStudentsTab() {
     document.getElementById('openCsvImportBtn')?.addEventListener('click', () => {
       const csvModalHtml = `
         <p style="font-size:13px;color:var(--muted);margin-bottom:12px;">
-          Paste CSV with header: <code>name,email,phone,roll_number,group_id,guardian_name,guardian_phone,password</code>
+          Each student needs a password of at least six characters. Paste CSV with header: <code>name,email,phone,roll_number,group_id,guardian_name,guardian_phone,password</code>
         </p>
         <form id="csvImportForm">
           <div class="form-group">
@@ -1292,7 +1310,7 @@ async function renderStudentsTab() {
 async function renderUsersTab(roleFilter = null) {
   const heading = roleFilter === 'admin' ? 'Admins' : roleFilter === 'teacher' ? 'Teachers' : 'Users & Staff';
   setHeader(heading, 'Manage admins, teachers, multi-role accounts, and soft-deleted recovery');
-  const res = await apiRequest('/api/users?limit=100&includeDeleted=true');
+  const res = await apiList('/api/users?limit=100&includeDeleted=true');
   const allUsers = res.items || [];
   const users = roleFilter ? allUsers.filter((u) => Array.isArray(u.roles) && u.roles.includes(roleFilter)) : allUsers;
 
@@ -1528,11 +1546,16 @@ async function renderTimetableTab() {
 
   const [ttRes, groupsRes, subjectsRes, usersRes] = await Promise.all([
     apiRequest('/api/timetable'),
-    hasPerm('groups:read') ? apiRequest('/api/groups?limit=100') : Promise.resolve({ items: [] }),
-    hasPerm('subjects:read') ? apiRequest('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
-    hasPerm('users:read') ? apiRequest('/api/users?role=teacher&limit=100') : Promise.resolve({ items: [] }),
+    hasPerm('groups:read') ? apiList('/api/groups?limit=100') : Promise.resolve({ items: [] }),
+    hasPerm('subjects:read') ? apiList('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
+    hasPerm('users:read') ? apiList('/api/users?role=teacher&limit=100') : Promise.resolve({ items: [] }),
   ]);
 
+  const timetableChoices = {
+    groups: groupsRes.items.map((g) => [g.id, [g.name, g.section].filter(Boolean).join(' ')]),
+    subjects: subjectsRes.items.map((s) => [s.id, s.name]),
+    teachers: usersRes.items.map((t) => [t.id, t.name]),
+  };
   const dayOrder = { Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4, Friday: 5, Saturday: 6, Sunday: 7 };
   const slots = [...(ttRes.items || [])].sort((a, b) => {
     const dDiff = (dayOrder[a.day_of_week] || 9) - (dayOrder[b.day_of_week] || 9);
@@ -1562,6 +1585,7 @@ async function renderTimetableTab() {
                 <div class="row-action-wrap">
                   <button type="button" class="card-text-link primary row-action-toggle">View</button>
                   <div class="row-action-menu">
+                    ${editButton('timetable', s, false, timetableChoices)}
                     <button type="button" class="row-action-item danger del-tt-btn" data-id="${s.id}">Delete</button>
                   </div>
                 </div>
@@ -1646,7 +1670,7 @@ async function renderTimetableTab() {
                       <div>${escapeHtml(s.teacher?.name || 'No teacher')}</div>
                       ${s.room ? `<div>${escapeHtml(s.room)}</div>` : ''}
                     </div>
-                    ${canManage ? `<button type="button" class="card-text-link del-tt-btn" style="margin-top:6px;text-align:left;color:var(--danger-text);" data-id="${s.id}">Delete</button>` : ''}
+                    ${canManage ? `${editButton('timetable', s, true, timetableChoices)}<button type="button" class="card-text-link del-tt-btn" style="margin-top:6px;text-align:left;color:var(--danger-text);" data-id="${s.id}">Delete</button>` : ''}
                   </div>`;
                 })
                 .join('')
@@ -1705,7 +1729,7 @@ async function renderTimetableTab() {
                               <div style="color:var(--primary);font-weight:600;font-size:11.5px;margin-top:2px;">${escapeHtml(s.group?.name || '')}${s.group?.section ? ` (${escapeHtml(s.group.section)})` : ''}</div>
                               ${s.teacher?.name ? `<div style="color:var(--muted);font-size:11.5px;margin-top:2px;">${escapeHtml(s.teacher.name)}</div>` : ''}
                               ${s.room ? `<div style="color:var(--muted);font-size:11.5px;">${escapeHtml(s.room)}</div>` : ''}
-                              ${canManage ? `<button type="button" class="card-text-link del-tt-btn" style="margin-top:4px;font-size:11.5px;color:var(--danger-text);" data-id="${s.id}">Delete</button>` : ''}
+                              ${canManage ? `${editButton('timetable', s, true, timetableChoices)}<button type="button" class="card-text-link del-tt-btn" style="margin-top:4px;font-size:11.5px;color:var(--danger-text);" data-id="${s.id}">Delete</button>` : ''}
                             </div>`
                             )
                             .join('')}
@@ -1834,6 +1858,7 @@ async function renderAccount() {
             <button type="button" class="card-text-link primary row-action-toggle">View</button>
             <div class="row-action-menu">
               <a class="row-action-item" style="display:block;" href="${escapeHtml(d.file_path)}" target="_blank">Open</a>
+              ${editButton('profile/documents', d)}
               <button type="button" class="row-action-item danger del-doc-btn" data-id="${d.id}">Delete</button>
             </div>
           </div>
@@ -2226,7 +2251,7 @@ async function renderPtmTab(slotType = 'doubt') {
   const gLabel = L('group', 'Group');
   const canManage = hasPerm('ptm:manage');
   const canBook = hasPerm('ptm:book');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
   setHeader(
     isPtm ? 'Parent Teacher Meetings (PTM)' : 'Student Doubt Slots',
     isPtm ? 'Schedule and book parent teacher meeting slots' : 'Schedule and book one-on-one doubt clearing sessions for students'
@@ -2234,7 +2259,7 @@ async function renderPtmTab(slotType = 'doubt') {
 
   const [ptmRes, groupsRes] = await Promise.all([
     apiRequest(`/api/ptm?slot_type=${encodeURIComponent(slotType)}`),
-    canManage && hasPerm('groups:read') ? apiRequest('/api/groups?limit=100') : Promise.resolve({ items: [] }),
+    canManage && hasPerm('groups:read') ? apiList('/api/groups?limit=100') : Promise.resolve({ items: [] }),
   ]);
 
   const slots = ptmRes.items || [];
@@ -2325,6 +2350,7 @@ async function renderPtmTab(slotType = 'doubt') {
               <button type="button" class="card-text-link primary row-action-toggle">View</button>
               <div class="row-action-menu">
                 <button type="button" class="row-action-item ptm-info-btn" data-id="${s.id}">Info</button>
+                ${s.status === 'booked' ? editButton('ptm/booking', s) : ''}
                 ${s.status === 'booked' ? `<button type="button" class="row-action-item danger ptm-cancel-btn" data-id="${s.id}">Cancel Booking</button>` : ''}
               </div>
             </div>`;
@@ -2335,6 +2361,7 @@ async function renderPtmTab(slotType = 'doubt') {
             <button type="button" class="card-text-link primary row-action-toggle">View</button>
             <div class="row-action-menu">
               <button type="button" class="row-action-item ptm-info-btn" data-id="${s.id}">Info</button>
+              ${s.status === 'open' ? editButton('ptm', s) : ''}
               ${s.status === 'booked' ? `<button type="button" class="row-action-item ptm-status-btn" data-id="${s.id}" data-status="completed">Mark Completed</button>` : ''}
               ${s.status === 'open' || s.status === 'booked' ? `<button type="button" class="row-action-item ptm-cancel-btn" data-id="${s.id}">Cancel Slot</button>` : ''}
               <button type="button" class="row-action-item danger ptm-del-btn" data-id="${s.id}">Delete</button>
@@ -2524,8 +2551,8 @@ async function renderSyllabusTab() {
 
   const [sylRes, groupsRes, subjectsRes] = await Promise.all([
     apiRequest('/api/syllabus'),
-    hasPerm('groups:read') ? apiRequest('/api/groups?limit=100') : Promise.resolve({ items: [] }),
-    hasPerm('subjects:read') ? apiRequest('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
+    hasPerm('groups:read') ? apiList('/api/groups?limit=100') : Promise.resolve({ items: [] }),
+    hasPerm('subjects:read') ? apiList('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
   ]);
 
   const allItems = sylRes.items || [];
@@ -2621,6 +2648,7 @@ async function renderSyllabusTab() {
                     ${t.status !== 'in_progress' ? `<button type="button" class="row-action-item syl-status-btn" data-id="${t.id}" data-status="in_progress">In Progress</button>` : ''}
                     ${t.status !== 'completed' ? `<button type="button" class="row-action-item syl-status-btn" data-id="${t.id}" data-status="completed">Mark Completed</button>` : ''}
                     ${t.status !== 'pending' ? `<button type="button" class="row-action-item syl-status-btn" data-id="${t.id}" data-status="pending">Reset</button>` : ''}
+                    ${editButton('syllabus', t)}
                     <button type="button" class="row-action-item danger syl-del-btn" data-id="${t.id}">Delete</button>
                   </div>
                 </div>
@@ -2745,19 +2773,19 @@ async function renderAttendanceTab() {
   const canReviewLeave = hasPerm('leaves:review');
   const canManageTchAtt = hasPerm('teacher_attendance:manage');
   const canViewTchAtt = canManageTchAtt || hasPerm('teacher_attendance:read_own');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
 
   setHeader('Attendance', `Track daily or ${sLabel.toLowerCase()}-wise attendance, leave requests, and alerts`);
 
   const [attRes, reportRes, groupsRes, subjectsRes, leavesRes, tchListRes, tchAttRes, tchRepRes] = await Promise.all([
     apiRequest('/api/attendance?limit=100'),
     apiRequest('/api/attendance/report'),
-    canMark ? apiRequest('/api/groups?limit=100') : Promise.resolve({ items: [] }),
-    canMark ? apiRequest('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
-    apiRequest('/api/leaves').catch(() => ({ items: [] })),
-    canManageTchAtt ? apiRequest('/api/teacher-attendance/teachers').catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
-    canViewTchAtt ? apiRequest('/api/teacher-attendance').catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
-    canViewTchAtt ? apiRequest('/api/teacher-attendance/report').catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+    canMark ? apiList('/api/groups?limit=100') : Promise.resolve({ items: [] }),
+    canMark ? apiList('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
+    apiRequest('/api/leaves'),
+    canManageTchAtt ? apiRequest('/api/teacher-attendance/teachers') : Promise.resolve({ items: [] }),
+    canViewTchAtt ? apiRequest('/api/teacher-attendance') : Promise.resolve({ items: [] }),
+    canViewTchAtt ? apiRequest('/api/teacher-attendance/report') : Promise.resolve({ items: [] }),
   ]);
 
   const leaves = leavesRes.items || [];
@@ -2818,7 +2846,7 @@ async function renderAttendanceTab() {
     )
     .join('');
 
-  const logRows = (attRes.items || [])
+  const attendanceRows = (items) => items
     .map((r) => {
       const badgeCls =
         r.status === 'present' ? 'badge-success' : r.status === 'absent' ? 'badge-warning' : 'badge-info';
@@ -2828,11 +2856,12 @@ async function renderAttendanceTab() {
           <td><strong>${escapeHtml(r.student?.user?.name || 'N/A')}</strong></td>
           <td>${escapeHtml(r.group?.name || 'N/A')}</td>
           <td>${escapeHtml(r.subject?.name || 'Daily')}</td>
-          <td><span class="badge ${badgeCls}">${escapeHtml(r.status)}</span></td>
+          <td><span class="badge ${badgeCls}">${escapeHtml(r.status)}</span>${canMark ? editButton('attendance', r, true) : ''}</td>
         </tr>`;
     })
     .join('');
 
+  const logRows = attendanceRows(attRes.items || []);
   const leaveRows = leaves
     .map((l) => {
       const bCls = l.status === 'approved' ? 'badge-success' : l.status === 'rejected' ? 'badge-warning' : 'badge-info';
@@ -2846,6 +2875,7 @@ async function renderAttendanceTab() {
             <div class="row-action-wrap">
               <button type="button" class="card-text-link primary row-action-toggle">View</button>
               <div class="row-action-menu">
+                ${canApplyLeave && l.status === 'pending' ? editButton('leaves', l) : ''}
                 <button type="button" class="row-action-item leave-info-btn" data-id="${l.id}">Info</button>
                 ${
                   canReviewLeave && l.status === 'pending'
@@ -2896,7 +2926,7 @@ async function renderAttendanceTab() {
         <td>${escapeHtml(a.date)}</td>
         <td><strong>${escapeHtml(a.teacher?.name || '')}</strong></td>
         <td><span class="badge ${bCls}" style="text-transform:capitalize;">${escapeHtml(a.status)}</span></td>
-        <td>${escapeHtml(a.remarks || '')}</td>
+        <td>${escapeHtml(a.remarks || '')}${canManageTchAtt ? editButton('teacher-attendance', a, true) : ''}</td>
       </tr>`;
     })
     .join('');
@@ -3000,6 +3030,7 @@ async function renderAttendanceTab() {
             <tbody>${logRows || '<tr><td colspan="5" class="empty-state">No logs yet.</td></tr>'}</tbody>
           </table>
         </div>
+        ${attRes.pagination?.total > attRes.items.length ? '<button id="moreAttendance" class="btn btn-secondary" type="button">Load older records</button>' : ''}
       </div>
     </div>
 
@@ -3100,6 +3131,24 @@ async function renderAttendanceTab() {
     });
   });
 
+  let attendancePage = 1;
+  document.getElementById('moreAttendance')?.addEventListener('click', async (e) => {
+    const button = e.currentTarget;
+    const table = document.getElementById('attLogTable');
+    button.disabled = true;
+    try {
+      const next = await apiRequest('/api/attendance?limit=100&page=' + (attendancePage + 1));
+      if (!table.isConnected) return;
+      attendancePage += 1;
+      table.tBodies[0].insertAdjacentHTML('beforeend', attendanceRows(next.items));
+      document.getElementById('attLogSearch').dispatchEvent(new Event('input'));
+      if (!next.items.length || attendancePage * 100 >= next.pagination.total) button.remove();
+    } catch (err) {
+      showFeedback(err.message, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  });
   attachTableFilter('attLogTable', 'attLogSearch', [{ id: 'attLogStatus', attr: 'status' }]);
 
   if (canMark) {
@@ -3112,7 +3161,7 @@ async function renderAttendanceTab() {
         listWrap.innerHTML = `<div class="empty-state">Create a ${escapeHtml(gLabel.toLowerCase())} and enroll students first.</div>`;
         return;
       }
-      const stuRes = await apiRequest(`/api/users/students?group_id=${gid}&limit=100`);
+      const stuRes = await apiList(`/api/users/students?group_id=${gid}&limit=100`);
       const students = stuRes.items || [];
       if (students.length === 0) {
         listWrap.innerHTML = `<div class="empty-state">No students enrolled in this ${escapeHtml(gLabel.toLowerCase())}.</div>`;
@@ -3227,8 +3276,8 @@ async function renderNoticesTab() {
   setHeader('Notices & Announcements', 'Targeted notice board with read/unread tracking & attachments');
 
   const [noticesRes, groupsRes] = await Promise.all([
-    apiRequest('/api/notices?limit=50'),
-    canCreate && hasPerm('groups:read') ? apiRequest('/api/groups?limit=100') : Promise.resolve({ items: [] }),
+    apiList('/api/notices?limit=50'),
+    canCreate && hasPerm('groups:read') ? apiList('/api/groups?limit=100') : Promise.resolve({ items: [] }),
   ]);
 
   const notices = noticesRes.items || [];
@@ -3274,6 +3323,7 @@ async function renderNoticesTab() {
           <div class="row-action-wrap">
             <button type="button" class="card-text-link primary row-action-toggle">View</button>
             <div class="row-action-menu">
+              ${canDelete || (canCreate && n.author?.id === state.user.id) ? editButton('notices', n) : ''}
               <button type="button" class="row-action-item notice-info-btn" data-id="${n.id}">Info</button>
               ${!n.is_read ? `<button type="button" class="row-action-item mark-read-btn" data-id="${n.id}">Mark Read</button>` : ''}
               ${n.attachment_path ? `<a class="row-action-item" style="display:block;" href="${escapeHtml(n.attachment_path)}" target="_blank">Attachment</a>` : ''}
@@ -3370,9 +3420,9 @@ async function renderAssignmentsTab() {
   setHeader('Assignments', canManage ? 'Create assignments and grade student submissions' : 'View and submit your assignments');
 
   const [listRes, groupsRes, subjectsRes] = await Promise.all([
-    apiRequest('/api/assignments?limit=100'),
-    canManage ? apiRequest('/api/groups?limit=100') : Promise.resolve({ items: [] }),
-    canManage ? apiRequest('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
+    apiList('/api/assignments?limit=100'),
+    canManage ? apiList('/api/groups?limit=100') : Promise.resolve({ items: [] }),
+    canManage ? apiList('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
   ]);
 
   const items = listRes.items || [];
@@ -3408,11 +3458,14 @@ async function renderAssignmentsTab() {
           <div class="row-action-wrap">
             <button type="button" class="card-text-link primary row-action-toggle">View</button>
             <div class="row-action-menu">
+              ${canManage ? editButton('assignments', a) : ''}
               <button type="button" class="row-action-item assign-info-btn" data-id="${a.id}">Info</button>
               ${
                 canManage
                   ? `<button type="button" class="row-action-item view-subs-btn" data-id="${a.id}">Submissions</button>`
-                  : `<button type="button" class="row-action-item submit-assign-btn" data-id="${a.id}">Submit</button>`
+                  : a.my_submission?.marks_obtained != null
+                  ? `<button type="button" class="row-action-item submission-grade-btn" data-id="${a.id}">View grade</button>`
+                  : `<button type="button" class="row-action-item submit-assign-btn" data-id="${a.id}">${a.my_submission ? 'Edit submission' : 'Submit'}</button>`
               }
             </div>
           </div>
@@ -3472,7 +3525,7 @@ async function renderAssignmentsTab() {
             <td>${escapeHtml(s.content_text || 'N/A')} ${s.file_path ? `<a href="${escapeHtml(s.file_path)}" target="_blank">[File]</a>` : ''}</td>
             <td><input type="number" class="form-control sub-marks" value="${s.marks_obtained ?? ''}" style="min-width:90px;max-width:110px;" /></td>
             <td><input type="text" class="form-control sub-feedback" value="${escapeHtml(s.feedback || '')}" placeholder="Feedback" /></td>
-            <td><button type="button" class="btn btn-primary btn-sm grade-sub-btn">Grade</button></td>
+            <td><button type="button" class="btn btn-primary btn-sm grade-sub-btn">${s.marks_obtained == null ? "Grade" : "Update grade"}</button></td>
           </tr>`
           )
           .join('');
@@ -3501,11 +3554,23 @@ async function renderAssignmentsTab() {
       });
     });
   } else {
+    document.querySelectorAll('.submission-grade-btn').forEach((button) => {
+      button.addEventListener('click', () => {
+        const a = items.find((item) => item.id === Number(button.dataset.id));
+        openInfoModal('Graded submission', [
+          { label: 'Marks', value: a.my_submission.marks_obtained + ' / ' + a.max_marks },
+          { label: 'Feedback', value: a.my_submission.feedback },
+          { label: 'Your answer', value: a.my_submission.content_text },
+        ]);
+      });
+    });
     document.querySelectorAll('.submit-assign-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
+        const previous = items.find((item) => item.id === Number(btn.dataset.id))?.my_submission;
         const html = `
           <form id="subAssignForm">
-            <div class="form-group"><label>Answer / Notes</label><textarea name="content_text" class="form-control" rows="4" placeholder="e.g. Write your answer or notes here..."></textarea></div>
+            <div class="form-group"><label>Answer / Notes</label><textarea name="content_text" class="form-control" rows="4" placeholder="e.g. Write your answer or notes here...">${escapeHtml(previous?.content_text)}</textarea></div>
+            ${previous?.file_path ? `<a href="${escapeHtml(previous.file_path)}" target="_blank" rel="noopener">Current file (kept unless replaced)</a>` : ""}
             <div class="form-group"><label>Upload File (PDF/Image, optional)</label><input name="file" type="file" accept=".pdf,image/*" class="form-control" /></div>
             <div class="modal-actions">
               <button type="button" id="cancelSubBtn" class="btn btn-accent">Cancel</button>
@@ -3513,14 +3578,16 @@ async function renderAssignmentsTab() {
             </div>
           </form>
         `;
-        openModal('Submit Assignment', html);
+        openModal(previous ? 'Edit submission' : 'Submit Assignment', html);
+        if (previous) document.querySelector('#subAssignForm [type=submit]').textContent = 'Save changes';
         document.getElementById('cancelSubBtn')?.addEventListener('click', closeModal);
         document.getElementById('subAssignForm')?.addEventListener('submit', async (e) => {
           e.preventDefault();
           try {
             await apiRequest(`/api/assignments/${btn.dataset.id}/submit`, { method: 'POST', body: new FormData(e.target) });
             closeModal();
-            showFeedback('Assignment submitted');
+            showFeedback(previous ? 'Submission updated' : 'Assignment submitted');
+            await loadActiveTab();
           } catch (err) {
             showFeedback(err.message, 'error');
           }
@@ -3538,8 +3605,8 @@ async function renderQuizzesTab() {
 
   const [quizRes, groupsRes, subjectsRes] = await Promise.all([
     apiRequest('/api/quizzes'),
-    canManage ? apiRequest('/api/groups?limit=100') : Promise.resolve({ items: [] }),
-    canManage ? apiRequest('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
+    canManage ? apiList('/api/groups?limit=100') : Promise.resolve({ items: [] }),
+    canManage ? apiList('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
   ]);
 
   const quizzes = quizRes.items || [];
@@ -3592,7 +3659,7 @@ async function renderQuizzesTab() {
         <td>
           ${
             canManage
-              ? `<span class="badge badge-info">Active</span>`
+              ? (q.editable ? editButton('quizzes', q, true) : '<span class="badge badge-info">Started</span>')
               : q.my_attempt
               ? `<span class="badge badge-success">${q.my_attempt.score !== null && q.my_attempt.score !== undefined ? `Score ${q.my_attempt.score}/${q.my_attempt.max_score}` : 'Attempted'}</span>`
               : `<button type="button" class="card-text-link primary attempt-quiz-btn" data-id="${q.id}">Attempt</button>`
@@ -3682,7 +3749,7 @@ async function renderQuizzesTab() {
             .join('')}
         </div>
         <div class="quiz-short-wrap" style="display:none;margin-top:10px;">
-          <input type="text" class="form-control quiz-q-short-ans" placeholder="Expected answer (optional)" />
+          <input type="text" class="form-control quiz-q-short-ans" placeholder="Expected answer" />
         </div>
       `;
 
@@ -3692,6 +3759,7 @@ async function renderQuizzesTab() {
       typeSel?.addEventListener('change', () => {
         const isShort = typeSel.value === 'short';
         if (optGrid) optGrid.style.display = isShort ? 'none' : 'grid';
+        card.querySelector('.quiz-q-short-ans').required = isShort;
         if (shortWrap) shortWrap.style.display = isShort ? 'block' : 'none';
         card.querySelectorAll('.quiz-q-opt').forEach((inp) => {
           if (isShort) inp.removeAttribute('required');
@@ -3773,7 +3841,11 @@ async function renderQuizzesTab() {
       btn.addEventListener('click', async () => {
         const q = quizzes.find((x) => x.id === Number(btn.dataset.id));
         if (!q) return;
-        const attemptRes = await apiRequest(`/api/quizzes/${q.id}/my-attempt`);
+        const attemptRes = await apiRequest('/api/quizzes/' + q.id + '/my-attempt').catch((err) => {
+          showFeedback(err.message, 'error');
+          return null;
+        });
+        if (!attemptRes) return;
         if (attemptRes.attempt) {
           const a = attemptRes.attempt;
           openModal(
@@ -3785,7 +3857,15 @@ async function renderQuizzesTab() {
           return;
         }
 
-        const startQuizModal = () => {
+        const startQuizModal = async () => {
+          let started;
+          try {
+            started = await apiRequest('/api/quizzes/' + q.id + '/start', { method: 'POST' });
+          } catch (err) {
+            return showFeedback(err.message, 'error');
+          }
+          q.questions = started.questions;
+          const deadline = Date.now() + started.remainingMs;
           const qHtml = (q.questions || [])
             .map((ques, idx) => {
               let opts = [];
@@ -3819,7 +3899,7 @@ async function renderQuizzesTab() {
             q.title,
             `<div id="quizTimerBar" class="quiz-timer-bar">
                <span>Time Remaining</span>
-               <span id="quizTimerVal">${q.time_limit_minutes}m 00s</span>
+               <span id="quizTimerVal">Starting...</span>
              </div>
              <form id="quizAttemptForm">
                ${qHtml}
@@ -3859,16 +3939,16 @@ async function renderQuizzesTab() {
             }
           };
 
-          let secsLeft = Math.max(1, Number(q.time_limit_minutes || 15)) * 60;
+          let secsLeft;
           const timerEl = document.getElementById('quizTimerVal');
           const timerBar = document.getElementById('quizTimerBar');
           window._quizTimer = setInterval(() => {
-            secsLeft -= 1;
+            secsLeft = Math.ceil((deadline - Date.now()) / 1000);
             const mins = Math.floor(Math.max(0, secsLeft) / 60);
             const secs = Math.max(0, secsLeft) % 60;
             if (timerEl) timerEl.textContent = `${mins}m ${String(secs).padStart(2, '0')}s`;
             if (timerBar && secsLeft <= 60) timerBar.classList.add('urgent');
-            if (secsLeft <= 0) submitQuiz();
+            if (secsLeft <= 1) submitQuiz();
           }, 1000);
 
           document.getElementById('quizAttemptForm')?.addEventListener('submit', (e) => {
@@ -3894,9 +3974,9 @@ async function renderResultsTab(subMode = 'exams') {
 
   const [examsRes, groupsRes, subjectsRes, studentsRes] = await Promise.all([
     apiRequest('/api/results/exams'),
-    canManage ? apiRequest('/api/groups?limit=100') : Promise.resolve({ items: [] }),
-    canManage ? apiRequest('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
-    canManage ? apiRequest('/api/users/students?limit=100') : apiRequest('/api/profile'),
+    canManage ? apiList('/api/groups?limit=100') : Promise.resolve({ items: [] }),
+    canManage ? apiList('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
+    canManage ? apiList('/api/users/students?limit=100') : apiRequest('/api/profile'),
   ]);
 
   const exams = examsRes.items || [];
@@ -3957,6 +4037,7 @@ async function renderResultsTab(subMode = 'exams') {
                  <div class="row-action-wrap">
                    <button type="button" class="card-text-link primary row-action-toggle">View</button>
                    <div class="row-action-menu">
+                     ${editButton('results/exams', ex)}
                      <button type="button" class="row-action-item enter-marks-btn" data-id="${ex.id}" data-gid="${ex.group_id}">Enter Marks</button>
                      <button type="button" class="row-action-item view-rank-btn" data-gid="${ex.group_id}">Rank List</button>
                    </div>
@@ -4137,10 +4218,15 @@ async function renderResultsTab(subMode = 'exams') {
     document.querySelectorAll('.enter-marks-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const examId = Number(btn.dataset.id);
-        const [stuRes, marksRes] = await Promise.all([
-          apiRequest(`/api/users/students?group_id=${btn.dataset.gid}&limit=100`),
-          apiRequest(`/api/results/marks/${examId}`).catch(() => ({ items: [] })),
-        ]);
+        const loaded = await Promise.all([
+          apiList(`/api/users/students?group_id=${btn.dataset.gid}&limit=100`),
+          apiRequest(`/api/results/marks/${examId}`),
+        ]).catch((err) => {
+          showFeedback(err.message, 'error');
+          return null;
+        });
+        if (!loaded) return;
+        const [stuRes, marksRes] = loaded;
         const stus = stuRes.items || [];
         const existingMap = new Map((marksRes.items || []).map((m) => [String(m.student_id), m]));
         const rows = stus
@@ -4272,12 +4358,12 @@ async function renderFeesTab() {
   setHeader('Fees & Receipts', canManage ? 'Manage fee structures, discounts, payments, teacher salaries & PDF receipts' : 'View your fee dues and download receipts');
 
   const [assignRes, defaultersRes, groupsRes, structRes, salaryRes, tchSalListRes] = await Promise.all([
-    apiRequest('/api/fees/assignments?limit=100'),
+    apiList('/api/fees/assignments?limit=100'),
     canManage ? apiRequest('/api/fees/defaulters') : Promise.resolve({ items: [] }),
-    canManage ? apiRequest('/api/groups?limit=100') : Promise.resolve({ items: [] }),
+    canManage ? apiList('/api/groups?limit=100') : Promise.resolve({ items: [] }),
     canManage ? apiRequest('/api/fees/structures') : Promise.resolve({ items: [] }),
-    canSalary ? apiRequest('/api/salaries').catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
-    canSalary ? apiRequest('/api/teacher-attendance/teachers').catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+    canSalary ? apiRequest('/api/salaries') : Promise.resolve({ items: [] }),
+    canSalary ? apiRequest('/api/teacher-attendance/teachers') : Promise.resolve({ items: [] }),
   ]);
 
   const assignments = assignRes.items || [];
@@ -4321,6 +4407,7 @@ async function renderFeesTab() {
             <div class="row-action-wrap">
               <button type="button" class="card-text-link primary row-action-toggle">View</button>
               <div class="row-action-menu">
+                ${canManage && !f.paid_amount && !f.payments.length ? editButton('fees/assignments', f) : ''}
                 ${canManage && pending > 0 ? `<button type="button" class="row-action-item record-pay-btn" data-id="${f.id}" data-pending="${pending}">Pay</button>` : ''}
                 ${receiptId ? `<a class="row-action-item" style="display:block;" href="/api/fees/receipts/${receiptId}/pdf" target="_blank">Receipt PDF</a>` : ''}
               </div>
@@ -4355,7 +4442,7 @@ async function renderFeesTab() {
         <td><span class="badge badge-info" style="text-transform:capitalize;">${escapeHtml(st.period)}</span></td>
         <td>INR ${st.amount}</td>
         <td>${st.due_date ? escapeHtml(String(st.due_date).slice(0, 10)) : 'N/A'}</td>
-        <td><button type="button" class="card-text-link primary use-fee-struct-btn" data-gid="${st.group_id || ''}" data-title="${escapeHtml(st.title)}" data-amount="${st.amount}" data-due="${escapeHtml(st.due_date || '')}">Use in Assign</button></td>
+        <td>${editButton('fees/structures', st, true)}<button type="button" class="card-text-link primary use-fee-struct-btn" data-gid="${st.group_id || ''}" data-title="${escapeHtml(st.title)}" data-amount="${st.amount}" data-due="${escapeHtml(st.due_date || '')}">Use in Assign</button></td>
       </tr>`
     )
     .join('');
@@ -4363,7 +4450,7 @@ async function renderFeesTab() {
   const subTab = canManage ? state.feeSubTab || 'records' : 'records';
   const salaries = salaryRes.items || [];
   const salTeachers = tchSalListRes.items || [];
-  const curMonth = new Date().toISOString().slice(0, 7);
+  const curMonth = localDate().slice(0, 7);
   const salTeacherOpts = salTeachers.map((t) => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
   const salRows = salaries
     .map(
@@ -4377,6 +4464,7 @@ async function renderFeesTab() {
           <div class="row-action-wrap">
             <button type="button" class="card-text-link primary row-action-toggle">View</button>
             <div class="row-action-menu">
+              ${s.status === 'pending' ? editButton('salaries', s) : ''}
               <button type="button" class="row-action-item sal-info-btn" data-id="${s.id}">Info</button>
               ${s.status !== 'paid' ? `<button type="button" class="row-action-item pay-sal-btn" data-id="${s.id}" data-name="${escapeHtml(s.teacher?.name || '')}" data-net="${s.net_salary}">Mark Paid</button>` : ''}
               <a class="row-action-item" style="display:block;" href="/api/salaries/${s.id}/slip/pdf" target="_blank">Slip PDF</a>
@@ -4581,7 +4669,7 @@ async function renderFeesTab() {
 
   document.querySelectorAll('.pay-sal-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = localDate();
       openModal(
         `Pay Salary | ${btn.dataset.name}`,
         `<form id="paySalaryForm" style="display:flex;flex-direction:column;gap:12px;">
@@ -4698,12 +4786,14 @@ async function renderFeesTab() {
           </form>
         `;
         openModal('Record Fee Payment', html);
+        const paymentKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');
         document.getElementById('cancelPayBtn')?.addEventListener('click', closeModal);
         document.getElementById('payFeeForm')?.addEventListener('submit', async (e) => {
           e.preventDefault();
           try {
             const fd = Object.fromEntries(new FormData(e.target).entries());
             fd.fee_assignment_id = btn.dataset.id;
+            fd.request_key = paymentKey;
             const res = await apiRequest('/api/fees/payments', { method: 'POST', body: JSON.stringify(fd) });
             closeModal();
             showFeedback(res.message);
@@ -4721,14 +4811,14 @@ async function renderCertificatesTab(subMode = 'issue') {
   const canTemplate = hasPerm('certificates:template_manage');
   const canApprove = hasPerm('certificates:approve');
   const canRequest = hasPerm('certificates:request');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
 
   setHeader('Certificates & QR Verification', 'Design coordinate templates, issue single/bulk PDF certificates & verify via QR');
 
   const [tplRes, certRes, stuRes] = await Promise.all([
     apiRequest('/api/certificates/templates'),
     apiRequest('/api/certificates'),
-    canApprove || canRequest ? apiRequest('/api/users/students?limit=100') : Promise.resolve({ items: [] }),
+    canApprove || canRequest ? apiList('/api/users/students?limit=100') : Promise.resolve({ items: [] }),
   ]);
 
   const templates = tplRes.items || [];
@@ -4759,6 +4849,9 @@ async function renderCertificatesTab(subMode = 'issue') {
           templates.length
             ? `<form id="editTplFieldsForm" class="form-grid">
                 <div class="form-group" style="grid-column:1 / -1;"><div style="max-width:300px;"><label>Select Template</label><select id="editFieldsTplSelect" class="form-control">${tplOpts}</select></div></div>
+                <div class="form-group" style="grid-column:1 / -1;"><label for="editTemplateName">Template name</label><input id="editTemplateName" class="form-control" maxlength="150" required /></div>
+                <div class="form-group"><label for="editTemplateAttendance">Minimum attendance (%)</label><input id="editTemplateAttendance" type="number" class="form-control" min="0" max="100" required /></div>
+                <div class="form-group"><label for="editTemplateMarks">Minimum marks (%)</label><input id="editTemplateMarks" type="number" class="form-control" min="0" max="100" required /></div>
                 <div class="form-group" style="grid-column:1 / -1;">
                   <label>Fields to Show on Certificate (tick what you want to include)</label>
                   <div class="role-check-group">
@@ -4862,6 +4955,7 @@ async function renderCertificatesTab(subMode = 'issue') {
                 ${c.status === 'approved' ? `<a class="row-action-item" style="display:block;" href="/api/certificates/${c.id}/pdf" target="_blank">Download PDF</a>` : ''}
                 ${c.status === 'approved' ? `<button type="button" class="row-action-item print-cert-btn" data-url="/api/certificates/${c.id}/pdf">Print</button>` : ''}
                 ${c.status === 'approved' ? `<a class="row-action-item" style="display:block;" href="/verify/${encodeURIComponent(c.cert_id)}" target="_blank">Verify QR</a>` : ''}
+                ${c.status === 'requested' && (canApprove || c.requested_by === state.user.id) ? editButton('certificates', c) : ''}
                 ${canApprove && c.status === 'requested' ? `<button type="button" class="row-action-item approve-cert-btn" data-id="${c.id}">Approve</button>` : ''}
                 ${canApprove && c.status === 'approved' ? `<button type="button" class="row-action-item reissue-cert-btn" data-id="${c.id}">Re-issue (${c.reissue_count})</button>` : ''}
               </div>
@@ -5196,6 +5290,9 @@ async function renderCertificatesTab(subMode = 'issue') {
         const k = cb.dataset.field;
         cb.checked = pos[k]?.enabled !== false;
       });
+      document.getElementById('editTemplateName').value = tpl.name;
+      document.getElementById('editTemplateAttendance').value = tpl.min_attendance_pct;
+      document.getElementById('editTemplateMarks').value = tpl.min_marks_pct;
       const bodyInp = document.getElementById('editFieldsBodyText');
       if (bodyInp) bodyInp.value = tpl.body_text || '';
 
@@ -5329,10 +5426,19 @@ async function renderCertificatesTab(subMode = 'issue') {
         const bodyText = document.getElementById('editFieldsBodyText')?.value || '';
         const res = await apiRequest(`/api/certificates/templates/${tplId}`, {
           method: 'PUT',
-          body: JSON.stringify({ body_text: bodyText, positions }),
+          body: JSON.stringify({
+            body_text: bodyText, positions,
+            name: document.getElementById('editTemplateName').value,
+            min_attendance_pct: document.getElementById('editTemplateAttendance').value,
+            min_marks_pct: document.getElementById('editTemplateMarks').value,
+          }),
         });
         const idx = templates.findIndex((t) => String(t.id) === String(tplId));
         if (idx !== -1 && res.item) templates[idx] = res.item;
+        for (const select of document.querySelectorAll('#editFieldsTplSelect, #editCanvasTplSelect')) {
+          const option = Array.from(select.options).find((o) => o.value === tplId);
+          if (option) option.textContent = res.item.name;
+        }
         showFeedback('Template fields updated');
       } catch (err) {
         showFeedback(err.message, 'error');
@@ -5496,8 +5602,8 @@ async function renderDocumentsTab() {
 
   const [docsRes, groupsRes, subjectsRes] = await Promise.all([
     apiRequest('/api/documents'),
-    canManage ? apiRequest('/api/groups?limit=100') : Promise.resolve({ items: [] }),
-    canManage ? apiRequest('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
+    canManage ? apiList('/api/groups?limit=100') : Promise.resolve({ items: [] }),
+    canManage ? apiList('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
   ]);
 
   const gOpts = (groupsRes.items || []).map((g) => `<option value="${g.id}">${escapeHtml(g.name)} ${g.section ? `(${escapeHtml(g.section)})` : ''}</option>`).join('');
@@ -5540,7 +5646,8 @@ async function renderDocumentsTab() {
             <button type="button" class="card-text-link primary row-action-toggle">View</button>
             <div class="row-action-menu">
               <a class="row-action-item" style="display:block;" href="${escapeHtml(d.file_path)}" target="_blank">Download</a>
-              ${canManage ? `<button type="button" class="row-action-item danger del-sdoc-btn" data-id="${d.id}">Delete</button>` : ''}
+              ${canManage && (hasPerm('users:manage') || d.uploaded_by === state.user.id) ? editButton('documents', d) : ''}
+              ${canManage && (hasPerm('users:manage') || d.uploaded_by === state.user.id) ? `<button type="button" class="row-action-item danger del-sdoc-btn" data-id="${d.id}">Delete</button>` : ''}
             </div>
           </div>
         </td>
@@ -5588,7 +5695,7 @@ async function renderDocumentsTab() {
 }
 
 async function renderReportsTab() {
-  setHeader('Reports, Exports & Activity Log', 'Export CSV/PDF reports, download full backups, and audit changes');
+  setHeader('Reports, Exports & Activity Log', 'Export CSV/PDF reports, download data exports, and audit changes');
 
   const logsRes = hasPerm('activity:read')
     ? await apiRequest('/api/reports/activity-logs?limit=50')
@@ -5641,12 +5748,12 @@ async function renderReportsTab() {
     <div class="card">
       <div class="card-header">
         <div>
-          <h3>Exports &amp; Full Backup</h3>
+          <h3>Data Exports</h3>
           <p style="font-size:13px;color:var(--muted);margin-top:2px;">Download spreadsheet CSVs, printable summary PDFs, or a full JSON backup of your institute data.</p>
         </div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:center;">
-        ${hasPerm('backup:export') ? `<a class="btn btn-primary" href="/api/reports/backup">Download Full JSON Backup</a>` : ''}
+        ${hasPerm('backup:export') ? `<a class="btn btn-primary" href="/api/reports/backup">Download JSON Export</a>` : ''}
         <a class="card-text-link primary" href="/api/reports/export/csv?type=students">Export Students CSV</a>
         <a class="card-text-link primary" href="/api/reports/export/csv?type=attendance">Export Attendance CSV</a>
         <a class="card-text-link primary" href="/api/reports/export/csv?type=fees">Export Fees CSV</a>
@@ -5693,7 +5800,7 @@ async function renderCalendarTab() {
 
   const [calData, groupsRes] = await Promise.all([
     apiRequest('/api/calendar'),
-    canManageEvents ? apiRequest('/api/groups?limit=100').catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+    canManageEvents ? apiList('/api/groups?limit=100') : Promise.resolve({ items: [] }),
   ]);
 
   const gOpts = (groupsRes.items || [])
@@ -5711,7 +5818,8 @@ async function renderCalendarTab() {
       kind: 'event',
       title: ev.title,
       meta: `${ev.event_type.toUpperCase()}${ev.group ? ` | ${ev.group.name}` : ' | Institute Wide'}${ev.description ? ` | ${ev.description}` : ''}`,
-      canDelete: canManageEvents,
+      record: ev,
+      canDelete: canManageEvents && (hasPerm('users:manage') || ev.created_by === state.user.id),
     });
   });
   (calData.exams || []).forEach((ex) => {
@@ -5932,6 +6040,7 @@ async function renderCalendarTab() {
               <div style="font-size:13.5px;font-weight:700;color:var(--text);">${escapeHtml(it.title)}</div>
               <div style="font-size:12px;color:var(--muted);margin-top:2px;">${escapeHtml(it.meta)}</div>
             </div>
+            ${it.kind === 'event' && it.canDelete ? editButton('calendar/events', it.record, true) : ''}
             ${it.kind === 'event' && it.canDelete ? `<button type="button" class="card-text-link del-cal-ev-btn" style="color:var(--danger-text);" data-id="${it.id}">Delete</button>` : ''}
           </div>`
           )
@@ -6119,6 +6228,7 @@ function prependSubTabs(tabs, activeId, stateKey) {
 }
 
 async function loadActiveTab() {
+  recordEditors.clear();
   try {
     if (state.activeTab === 'overview') {
       await renderOverview();

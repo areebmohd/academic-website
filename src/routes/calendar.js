@@ -1,3 +1,5 @@
+const { registerEdit } = require('../middleware/edit');
+const { teaches } = require('../auth/scope');
 const express = require('express');
 const { Op } = require('sequelize');
 const { z } = require('zod');
@@ -30,7 +32,7 @@ const router = express.Router();
 const createEventSchema = z.object({
   title: z.string().trim().min(2).max(200),
   event_date: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'),
-  event_type: z.enum(['event', 'ptm', 'workshop', 'sports', 'other']).default('event'),
+  event_type: z.enum(['event', 'ptm', 'workshop', 'sports', 'holiday', 'other']).default('event'),
   group_id: z.coerce.number().int().positive().nullable().optional(),
   description: z.string().trim().max(1000).optional().default(''),
 });
@@ -193,6 +195,7 @@ router.get('/', requireAuth, requirePermission('calendar:read'), async (req, res
 router.post('/events', requireAuth, requirePermission('calendar:manage'), validateBody(createEventSchema), async (req, res, next) => {
   try {
     const data = req.validatedBody;
+    if (data.group_id && !await teaches(req.authUser, data.group_id)) return sendError(res, 403, 'FORBIDDEN', 'Not assigned to this group');
     const item = await AcademicEvent.create({
       title: data.title,
       event_date: data.event_date,
@@ -263,6 +266,12 @@ router.post('/holidays/toggle', requireAuth, requirePermission('settings:write')
   } catch (err) {
     return next(err);
   }
+});
+
+registerEdit(router, '/events/:id', AcademicEvent, createEventSchema.omit({ group_id: true }).extend({ event_date: z.iso.date() }), {
+  permission: 'calendar:manage',
+  owns: async (user, row) => user.roles.includes('admin') || (user.id === row.created_by
+    && (!row.group_id || await teaches(user, row.group_id))),
 });
 
 module.exports = router;

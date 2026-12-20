@@ -1,3 +1,4 @@
+const { registerEdit, checkEdit } = require('../middleware/edit');
 const express = require('express');
 const { Op } = require('sequelize');
 const { z } = require('zod');
@@ -182,6 +183,16 @@ router.put('/:id/review', requireAuth, requirePermission('leaves:review'), valid
   } catch (err) {
     return next(err);
   }
+});
+
+registerEdit(router, '/:id', LeaveRequest, applySchema.extend({ from_date: z.iso.date(), to_date: z.iso.date() }), {
+  permission: 'leaves:apply',
+  owns: (user, row, transaction) => Student.count({ where: { id: row.student_id, user_id: user.id }, transaction }),
+  prepare(row, fields) {
+    checkEdit(row.status === 'pending', 'Reviewed leave requests are locked');
+    checkEdit(fields.to_date >= fields.from_date && expandDateRange(fields.from_date, fields.to_date).length <= 30,
+      'Choose a valid range of up to 30 days');
+  },
 });
 
 module.exports = router;

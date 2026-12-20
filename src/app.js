@@ -3,7 +3,9 @@ const express = require('express');
 const session = require('express-session');
 const pinoHttp = require('pino-http');
 const logger = require('./utils/logger');
-const { getUploadDir } = require('./utils/upload');
+const SequelizeStore = require('connect-session-sequelize')(session.Store);
+const { sequelize } = require('./db/sequelize');
+const uploads = require('./routes/uploads');
 const { csrfProtect } = require('./middleware/csrf');
 const { sendError } = require('./utils/errors');
 
@@ -35,6 +37,10 @@ const { getEffectiveConfig } = require('./config/instituteConfig');
 
 function createApp() {
   const app = express();
+  const production = process.env.NODE_ENV === 'production';
+  if (production && (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32 || process.env.SESSION_SECRET.startsWith('change-this'))) {
+    throw new Error('Set a unique SESSION_SECRET of at least 32 characters');
+  }
 
   if (process.env.TRUST_PROXY === 'true') {
     app.set('trust proxy', 1);
@@ -50,6 +56,7 @@ function createApp() {
   app.use(
     session({
       secret: process.env.SESSION_SECRET || 'dev-change-this-secret-in-production',
+      store: production ? new SequelizeStore({ db: sequelize, tableName: 'sessions' }) : undefined,
       resave: false,
       saveUninitialized: false,
       cookie: {
@@ -61,7 +68,7 @@ function createApp() {
     })
   );
 
-  app.use('/uploads', express.static(getUploadDir()));
+  app.use('/uploads', uploads);
   app.use(express.static(path.resolve(__dirname, '../public')));
 
   // CSRF protection on all mutating /api routes
@@ -138,12 +145,14 @@ function createApp() {
 
   // Global error handler
   app.use((err, req, res, next) => {
-    void next;
     logger.error({ err }, 'Unhandled request error');
-    if (err.name === 'MulterError' || err.message?.includes('allowed')) {
+    if (res.headersSent) return next(err);
+    if (err.name === 'MulterError' || err.code === 'UPLOAD_ERROR') {
       return sendError(res, 400, 'UPLOAD_ERROR', err.message);
     }
+    if (err.name === 'SequelizeUniqueConstraintError') return sendError(res, 409, 'CONFLICT', 'This record already exists');
     const status = err.status || 500;
+    if (status >= 500) return sendError(res, 500, 'INTERNAL_ERROR', 'Could not complete the request');
     const code = err.code || 'INTERNAL_ERROR';
     return sendError(res, status, code, err.message || 'Internal server error', err.details || null);
   });

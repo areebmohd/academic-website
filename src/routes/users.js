@@ -1,3 +1,4 @@
+const { readCsv } = require('../utils/csv');
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const { Op } = require('sequelize');
@@ -237,7 +238,7 @@ router.post('/', requireAuth, requirePermission('users:manage'), validateBody(cr
           name: data.name,
           email: normalizedEmail,
           phone: data.phone || null,
-          password_hash: bcrypt.hashSync(data.password, 10),
+          password_hash: await bcrypt.hash(data.password, 10),
           is_active: data.is_active,
           token_version: 1,
         },
@@ -438,16 +439,10 @@ router.post('/:id/restore', requireAuth, requirePermission('users:manage'), asyn
  */
 router.post('/students/import-csv', requireAuth, requirePermission('users:manage'), validateBody(csvImportSchema), async (req, res, next) => {
   try {
-    const lines = req.validatedBody.csv
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
-
-    if (lines.length < 2) {
-      return sendError(res, 400, 'INVALID_CSV', 'CSV must include a header row and at least one student row');
+    const rows = readCsv(req.validatedBody.csv, ['name', 'email', 'roll_number', 'password']);
+    if (rows.some((row) => row.password.length < 6 || !row.name || !row.roll_number || !row.email)) {
+      return sendError(res, 400, 'INVALID_CSV', 'Every student needs a name, roll number, email and a password of at least six characters');
     }
-
-    const headers = lines[0].split(',').map((h) => h.trim().toLowerCase());
     const cfg = await getEffectiveConfig();
     const defaultGroupId = req.validatedBody.default_group_id || null;
     let importedCount = 0;
@@ -459,21 +454,14 @@ router.post('/students/import-csv', requireAuth, requirePermission('users:manage
         transaction: t,
       });
 
-      for (let i = 1; i < lines.length; i += 1) {
-        const cols = lines[i].split(',').map((c) => c.trim());
-        const row = {};
-        headers.forEach((h, idx) => {
-          row[h] = cols[idx] || '';
-        });
-
-        if (!row.name || !row.email || !row.roll_number) continue;
+      for (const row of rows) {
 
         const user = await User.create(
           {
             name: row.name,
             email: row.email.toLowerCase(),
             phone: row.phone || null,
-            password_hash: bcrypt.hashSync(row.password || 'student123', 10),
+            password_hash: await bcrypt.hash(row.password, 10),
             is_active: true,
             token_version: 1,
           },
@@ -602,7 +590,7 @@ router.post('/students/bulk-promote', requireAuth, requirePermission('users:mana
     await logActivity({
       userId: req.authUser.id,
       action: 'BULK_PROMOTE',
-      entity: 'Group',
+      entityType: 'Group',
       entityId: targetGroup.id,
       details: {
         source_group_id,

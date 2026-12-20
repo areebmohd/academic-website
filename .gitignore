@@ -6,3 +6,5 @@ uploads/*
 !uploads/.gitkeep
 institute.config.json
 coverage/
+backups/
+db/*.sqlite-*

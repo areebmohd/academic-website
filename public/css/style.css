@@ -3630,3 +3630,15 @@ select:-webkit-autofill {
   padding-top: 18px;
   border-top: none;
 }
+
+.edit-inline { margin-inline: 6px; }
+.edit-question {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--surface-border);
+  border-radius: 12px;
+}
+.edit-question legend { padding: 0 6px; font-weight: 600; }

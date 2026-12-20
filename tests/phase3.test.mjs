@@ -130,6 +130,10 @@ describe('Phase 3: Attendance & Notices Modules', () => {
       entries: [{ student_id: student2Id, status: 'present' }],
     });
     expect(blockedMark.status).toBe(403);
+    const wrongRoster = await tchAgent.post('/api/attendance/bulk').set('X-CSRF-Token', tchCsrf).send({
+      group_id: group1Id, date: '2026-12-01', entries: [{ student_id: student2Id, status: 'present' }],
+    });
+    expect(wrongRoster.status).toBe(403);
 
     // Mark 2 days for Student 1 in Group 1: 1 present, 1 absent -> 50% (< 75% threshold)
     const m1 = await tchAgent.post('/api/attendance/bulk').set('X-CSRF-Token', tchCsrf).send({

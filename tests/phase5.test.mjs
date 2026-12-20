@@ -108,7 +108,7 @@ describe('Phase 5: Fees, Payments, Discounts & PDF Receipts', () => {
       title: 'Term 1 Fee',
       total_amount: 10000,
       discount_amount: 1000,
-      due_date: '2026-12-20',
+      due_date: '2000-01-01',
     });
     expect(assign.status).toBe(201);
     const feeId = assign.body.items[0].id;
@@ -155,7 +155,42 @@ describe('Phase 5: Fees, Payments, Discounts & PDF Receipts', () => {
       identifier: 'other@crescent.edu',
       password: 'Password123',
     });
+    const upload = await stu1.post('/api/profile/documents').set('X-CSRF-Token', stu1Csrf)
+      .attach('document', pdfRes.body, 'receipt.pdf');
+    expect(upload.status).toBe(201);
+    const file = upload.body.item.file_path;
+    try {
+      expect((await stu1.get(file)).status).toBe(200);
+      expect((await stu2.get(file)).status).toBe(404);
+      expect((await request(app).get(file)).status).toBe(401);
+      const invalid = await stu1.post('/api/profile/documents').set('X-CSRF-Token', stu1Csrf)
+        .attach('document', Buffer.from('invalid'), 'invalid.pdf');
+      expect(invalid.status).toBe(400);
+    } finally {
+      fs.unlinkSync(path.join(process.env.UPLOAD_DIR || 'uploads', path.basename(file)));
+    }
+
     const blocked = await stu2.get(`/api/fees/receipts/${pay1.body.receipt.id}/pdf`);
     expect(blocked.status).toBe(403);
+  });
+  it('settles fully discounted fees and rounds to paise', () => {
+    expect(computeFeeTotals(100, 100).status).toBe('paid');
+    expect(computeFeeTotals(0.3, 0.1).pending).toBe(0.2);
+  });
+
+  it('serializes competing payments and excludes future dues', async () => {
+    const fee = await adminAgent.post('/api/fees/assignments').set('X-CSRF-Token', adminCsrf).send({
+      student_id: student1Id, title: 'New fee', total_amount: 10, due_date: '2999-01-01',
+    });
+    const id = fee.body.item?.id ?? fee.body.items[0].id;
+    const post = (key) => adminAgent.post('/api/fees/payments').set('X-CSRF-Token', adminCsrf).send({
+      fee_assignment_id: id, amount: 6.25, method: 'cash', request_key: key,
+    });
+    const outcomes = await Promise.all([post('first-test-payment'), post('second-test-payment')]);
+    expect(outcomes.map((r) => r.status).sort()).toEqual([201, 400]);
+    const winner = outcomes.find((r) => r.status === 201);
+    expect((await post(winner.body.payment.request_key)).status).toBe(409);
+    const overdue = await adminAgent.get('/api/fees/defaulters');
+    expect(overdue.body.items.some((a) => a.id === id)).toBe(false);
   });
 });

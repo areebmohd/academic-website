@@ -1,3 +1,4 @@
+const { registerEdit } = require('../middleware/edit');
 const express = require('express');
 const { Op } = require('sequelize');
 const { z } = require('zod');
@@ -134,34 +135,23 @@ router.post('/bulk', requireAuth, validateBody(bulkMarkSchema), async (req, res,
     }
 
     const { date, records } = req.validatedBody;
-    let saved = 0;
-
-    for (const rec of records) {
-      const existing = await TeacherAttendance.findOne({
-        where: { teacher_id: rec.teacher_id, date },
-      });
-      if (existing) {
-        await existing.update({
-          status: rec.status,
-          remarks: rec.remarks || null,
-          marked_by: req.authUser.id,
-        });
-      } else {
-        await TeacherAttendance.create({
-          teacher_id: rec.teacher_id,
-          date,
-          status: rec.status,
-          remarks: rec.remarks || null,
-          marked_by: req.authUser.id,
-        });
-      }
-      saved += 1;
-    }
+    const saved = records.length;
+    const ids = records.map((r) => r.teacher_id);
+    const count = await User.count({
+      where: { id: ids }, include: [{ model: Role, as: 'roles', where: { name: 'teacher' } }],
+    });
+    if (count !== ids.length) return sendError(res, 400, 'INVALID_TEACHERS', 'Check for duplicate or invalid teachers');
+    await TeacherAttendance.bulkCreate(records.map((rec) => ({
+      date, teacher_id: rec.teacher_id, status: rec.status, remarks: rec.remarks || null, marked_by: req.authUser.id,
+    })), {
+      conflictAttributes: ['teacher_id', 'date'],
+      updateOnDuplicate: ['status', 'remarks', 'marked_by', 'updatedAt'],
+    });
 
     await logActivity({
       userId: req.authUser.id,
       action: 'MARK_TEACHER_ATTENDANCE',
-      entity: 'TeacherAttendance',
+      entityType: 'TeacherAttendance',
       entityId: null,
       details: { date, count: saved },
     });
@@ -170,6 +160,13 @@ router.post('/bulk', requireAuth, validateBody(bulkMarkSchema), async (req, res,
   } catch (err) {
     return next(err);
   }
+});
+
+registerEdit(router, '/:id', TeacherAttendance, bulkMarkSchema.shape.records.element.pick({ status: true, remarks: true }), {
+  permission: 'teacher_attendance:manage',
+  prepare(row, fields, transaction, user) {
+    fields.marked_by = user.id;
+  },
 });
 
 module.exports = router;

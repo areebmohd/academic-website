@@ -372,6 +372,11 @@ describe('Phase 8: Leave Requests, Syllabus, PTM Slots & Bulk Promotion', () => 
       .send({ paid_date: '2026-12-10', payment_method: 'bank_transfer', reference_no: 'TXN9988' });
     expect(payRes.status).toBe(200);
     expect(payRes.body.item.status).toBe('paid');
+    const duplicate = await adminAgent.put('/api/salaries/' + salId + '/pay').set('X-CSRF-Token', adminCsrf).send({});
+    expect(duplicate.status).toBe(409);
+    const overwrite = await adminAgent.post('/api/salaries').set('X-CSRF-Token', adminCsrf)
+      .send({ teacher_id: teacherId, month: '2026-12', base_salary: 1 });
+    expect(overwrite.status).toBe(409);
 
     const tchList = await teacherAgent.get('/api/salaries');
     expect(tchList.status).toBe(200);

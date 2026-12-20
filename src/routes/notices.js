@@ -1,3 +1,5 @@
+const { registerEdit } = require('../middleware/edit');
+const { canReadNotice, teaches, teachesStudent } = require('../auth/scope');
 const express = require('express');
 const { Op } = require('sequelize');
 const { z } = require('zod');
@@ -107,6 +109,13 @@ router.post('/', requireAuth, upload.single('attachment'), async (req, res, next
     }
 
     const data = parsed.data;
+    if (data.target_type === 'group' && (!data.target_group_id || !await teaches(req.authUser, data.target_group_id))) {
+      return sendError(res, 403, 'FORBIDDEN', 'Group not available');
+    }
+    if (data.target_type === 'student') {
+      const target = data.target_user_id && await Student.findOne({ where: { user_id: data.target_user_id } });
+      if (!target || !await teachesStudent(req.authUser, target.id)) return sendError(res, 403, 'FORBIDDEN', 'Student not available');
+    }
     const attachmentPath = req.file ? `/uploads/${req.file.filename}` : null;
     let createdNotice;
     let recipientUsers = [];
@@ -155,17 +164,12 @@ router.post('/', requireAuth, upload.single('attachment'), async (req, res, next
         if (u) recipientUsers = [u];
       }
 
-      for (const u of recipientUsers) {
-        await NoticeRecipient.create(
-          {
-            notice_id: createdNotice.id,
-            user_id: u.id,
-            is_read: u.id === req.authUser.id,
-            read_at: u.id === req.authUser.id ? new Date() : null,
-          },
-          { transaction: t }
-        );
-      }
+      await NoticeRecipient.bulkCreate(recipientUsers.map((u) => ({
+        notice_id: createdNotice.id,
+        user_id: u.id,
+        is_read: u.id === req.authUser.id,
+        read_at: u.id === req.authUser.id ? new Date() : null,
+      })), { transaction: t });
     });
 
     if (data.send_email === true || data.send_email === 'true') {
@@ -188,6 +192,8 @@ router.post('/', requireAuth, upload.single('attachment'), async (req, res, next
 
 router.post('/:id/read', requireAuth, requirePermission('notices:read'), async (req, res, next) => {
   try {
+    const notice = await Notice.findByPk(req.params.id);
+    if (!await canReadNotice(req.authUser, notice)) return sendError(res, 404, 'NOT_FOUND', 'Notice not found');
     const [rec, created] = await NoticeRecipient.findOrCreate({
       where: { notice_id: req.params.id, user_id: req.authUser.id },
       defaults: { notice_id: req.params.id, user_id: req.authUser.id, is_read: true, read_at: new Date() },
@@ -209,6 +215,16 @@ router.delete('/:id', requireAuth, requirePermission('notices:manage'), async (r
   } catch (err) {
     return next(err);
   }
+});
+
+registerEdit(router, '/:id', Notice, noticeSchema.pick({ title: true, message: true }), {
+  permission: ['notices:manage', 'notices:create'],
+  owns: (user, row) => user.roles.includes('admin') || row.created_by === user.id,
+  async prepare(row, fields, transaction, user) {
+    await NoticeRecipient.update({ is_read: false, read_at: null }, {
+      where: { notice_id: row.id, user_id: { [Op.ne]: user.id } }, transaction,
+    });
+  },
 });
 
 module.exports = router;

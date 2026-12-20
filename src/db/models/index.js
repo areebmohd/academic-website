@@ -293,6 +293,12 @@ const QuizQuestion = sequelize.define(
   { tableName: 'quiz_questions', timestamps: false }
 );
 
+const QuizStart = sequelize.define('QuizStart', {
+  quiz_id: { type: DataTypes.INTEGER, primaryKey: true },
+  student_id: { type: DataTypes.INTEGER, primaryKey: true },
+  deadline: { type: DataTypes.DATE, allowNull: false },
+}, { tableName: 'quiz_starts', timestamps: false });
+
 const QuizAttempt = sequelize.define(
   'QuizAttempt',
   {
@@ -370,6 +376,7 @@ const Payment = sequelize.define(
   'Payment',
   {
     id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+    request_key: { type: DataTypes.STRING(80), allowNull: true },
     fee_assignment_id: { type: DataTypes.INTEGER, allowNull: false },
     student_id: { type: DataTypes.INTEGER, allowNull: false },
     amount: { type: DataTypes.FLOAT, allowNull: false },
@@ -671,6 +678,7 @@ module.exports = {
   Submission,
   Quiz,
   QuizQuestion,
+  QuizStart,
   QuizAttempt,
   Exam,
   Mark,

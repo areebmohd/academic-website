@@ -494,10 +494,10 @@ async function seedPreset(type = 'school') {
     if (seededStudents.length >= 4) {
       await Submission.bulkCreate(
         [
-          { assignment_id: asg1.id, student_id: seededStudents[0].stu.id, text_answer: 'Completed all 10 problems with step-by-step derivations.', marks_obtained: 18, feedback: 'Well structured solution!', graded_by: teacher1.id, graded_at: new Date() },
-          { assignment_id: asg1.id, student_id: seededStudents[1].stu.id, text_answer: 'Submitted answers for review.' },
-          { assignment_id: asg2.id, student_id: seededStudents[0].stu.id, text_answer: 'Attached experiment readings and graph.', marks_obtained: 23, feedback: 'Great accuracy!', graded_by: teacher1.id, graded_at: new Date() },
-          { assignment_id: asg2.id, student_id: seededStudents[2].stu.id, text_answer: 'Lab worksheet uploaded.' },
+          { assignment_id: asg1.id, student_id: seededStudents[0].stu.id, content_text: 'Completed all 10 problems with step-by-step derivations.', marks_obtained: 18, feedback: 'Well structured solution!', graded_by: teacher1.id, graded_at: new Date() },
+          { assignment_id: asg1.id, student_id: seededStudents[1].stu.id, content_text: 'Submitted answers for review.' },
+          { assignment_id: asg2.id, student_id: seededStudents[0].stu.id, content_text: 'Attached experiment readings and graph.', marks_obtained: 23, feedback: 'Great accuracy!', graded_by: teacher1.id, graded_at: new Date() },
+          { assignment_id: asg2.id, student_id: seededStudents[2].stu.id, content_text: 'Lab worksheet uploaded.' },
         ],
         { transaction: t }
       );
@@ -671,7 +671,7 @@ async function seedPreset(type = 'school') {
     saveConfigFile(formatSettingsRow(setting));
   });
 
-  console.log(`Seeded "${validType}" preset (${sample.name}): 1 admin, 2 teachers, 10 students (password: Password123).`);
+  console.log(`Seeded "${validType}" preset (${sample.name}): 2 admins, 4 teachers, 10 students (password: Password123).`);
 }
 
 if (require.main === module) {

@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: academic_platform
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: change_me_postgres_password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -25,12 +25,12 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      TRUST_PROXY: "true"
-      COOKIE_SECURE: "false"
+      TRUST_PROXY: "${TRUST_PROXY:-false}"
+      COOKIE_SECURE: "${COOKIE_SECURE:-true}"
       DB_DIALECT: postgres
-      DATABASE_URL: postgres://postgres:change_me_postgres_password@postgres:5432/academic_platform
-      SESSION_SECRET: change-this-to-a-long-random-secret
-      BASE_URL: http://localhost:3000
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/academic_platform
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET}
+      BASE_URL: ${BASE_URL:-http://localhost:3000}
       UPLOAD_DIR: uploads
     volumes:
       - uploads_data:/app/uploads

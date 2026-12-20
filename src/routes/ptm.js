@@ -1,3 +1,5 @@
+const { registerEdit, checkEdit } = require('../middleware/edit');
+const { teaches } = require('../auth/scope');
 const express = require('express');
 const { Op } = require('sequelize');
 const { z } = require('zod');
@@ -109,6 +111,7 @@ router.post('/', requireAuth, requirePermission('ptm:manage'), validateBody(crea
     const teacherId = admin && data.teacher_id ? data.teacher_id : req.authUser.id;
 
     if (data.group_id) {
+      if (!await teaches(req.authUser, data.group_id)) return sendError(res, 403, 'FORBIDDEN', 'Not assigned to this group');
       const grp = await Group.findByPk(data.group_id);
       if (!grp) return sendError(res, 404, 'NOT_FOUND', 'Group not found');
     }
@@ -129,7 +132,7 @@ router.post('/', requireAuth, requirePermission('ptm:manage'), validateBody(crea
     await logActivity({
       userId: req.authUser.id,
       action: 'CREATE',
-      entity: 'PtmSlot',
+      entityType: 'PtmSlot',
       entityId: item.id,
       details: { slot_date: item.slot_date, start_time: item.start_time, title: item.title },
     });
@@ -148,8 +151,8 @@ router.put('/:id/book', requireAuth, requirePermission('ptm:book'), validateBody
     const enr = await Enrollment.findOne({ where: { student_id: stu.id, status: 'active' } });
     let updatedSlot = null;
 
-    await sequelize.transaction(async (t) => {
-      const slot = await PtmSlot.findByPk(req.params.id, { transaction: t });
+    await sequelize.transaction({ type: 'IMMEDIATE' }, async (t) => {
+      const slot = await PtmSlot.findByPk(req.params.id, { transaction: t, lock: t.LOCK.UPDATE });
       if (!slot) {
         const err = new Error('Slot not found');
         err.statusCode = 404;
@@ -169,6 +172,12 @@ router.put('/:id/book', requireAuth, requirePermission('ptm:book'), validateBody
         throw err;
       }
 
+      if (!slot.group_id && enr) {
+        const assignments = await TeacherAssignment.findAll({ where: { group_id: enr.group_id }, transaction: t });
+        if (assignments.length && !assignments.some((a) => a.teacher_id === slot.teacher_id)) {
+          throw Object.assign(new Error('Teacher not assigned'), { statusCode: 403, code: 'FORBIDDEN' });
+        }
+      }
       updatedSlot = await slot.update(
         {
           status: 'booked',
@@ -183,7 +192,7 @@ router.put('/:id/book', requireAuth, requirePermission('ptm:book'), validateBody
     await logActivity({
       userId: req.authUser.id,
       action: 'BOOK',
-      entity: 'PtmSlot',
+      entityType: 'PtmSlot',
       entityId: updatedSlot.id,
       details: { student_id: stu.id },
     });
@@ -210,7 +219,7 @@ router.put('/:id/cancel', requireAuth, async (req, res, next) => {
       await logActivity({
         userId: req.authUser.id,
         action: 'CANCEL',
-        entity: 'PtmSlot',
+        entityType: 'PtmSlot',
         entityId: slot.id,
         details: { by: 'staff' },
       });
@@ -222,16 +231,18 @@ router.put('/:id/cancel', requireAuth, async (req, res, next) => {
       if (!stu || slot.booked_by_student_id !== stu.id) {
         return sendError(res, 403, 'FORBIDDEN', 'You can only cancel your own booking');
       }
-      await slot.update({
+      const [changed] = await PtmSlot.update({
         status: 'open',
         booked_by_student_id: null,
         booking_note: null,
         booked_at: null,
-      });
+      }, { where: { id: slot.id, status: 'booked', booked_by_student_id: stu.id } });
+      if (!changed) return sendError(res, 409, 'SLOT_UNAVAILABLE', 'Booking is no longer active');
+      await slot.reload();
       await logActivity({
         userId: req.authUser.id,
         action: 'CANCEL_BOOKING',
-        entity: 'PtmSlot',
+        entityType: 'PtmSlot',
         entityId: slot.id,
         details: { student_id: stu.id },
       });
@@ -266,7 +277,7 @@ router.put('/:id/status', requireAuth, requirePermission('ptm:manage'), validate
     await logActivity({
       userId: req.authUser.id,
       action: 'UPDATE',
-      entity: 'PtmSlot',
+      entityType: 'PtmSlot',
       entityId: slot.id,
       details: { status: nextStatus },
     });
@@ -291,7 +302,7 @@ router.delete('/:id', requireAuth, requirePermission('ptm:manage'), async (req, 
     await logActivity({
       userId: req.authUser.id,
       action: 'DELETE',
-      entity: 'PtmSlot',
+      entityType: 'PtmSlot',
       entityId: slot.id,
       details: { title: slot.title, slot_date: slot.slot_date },
     });
@@ -300,6 +311,28 @@ router.delete('/:id', requireAuth, requirePermission('ptm:manage'), async (req, 
   } catch (err) {
     return next(err);
   }
+});
+
+registerEdit(router, '/:id', PtmSlot, createSchema.omit({ teacher_id: true, group_id: true, slot_type: true })
+  .extend({ slot_date: z.iso.date(), start_time: z.iso.time({ precision: -1 }), end_time: z.iso.time({ precision: -1 }) }), {
+  permission: 'ptm:manage',
+  owns: (user, row) => isAdminUser(user.roles) || row.teacher_id === user.id,
+  prepare(row, fields) {
+    checkEdit(row.status === 'open', 'Only open slots can be rescheduled');
+    checkEdit(fields.start_time < fields.end_time, 'End time must be after start time');
+    for (const key of ['start_time', 'end_time']) {
+      const [h, m] = fields[key].split(':');
+      fields[key] = String(Number(h) % 12 || 12).padStart(2, '0') + ':' + m + (Number(h) >= 12 ? ' PM' : ' AM');
+    }
+  },
+});
+
+registerEdit(router, '/booking/:id', PtmSlot, bookSchema, {
+  permission: 'ptm:book',
+  owns: (user, row, transaction) => row.booked_by_student_id && Student.count({
+    where: { id: row.booked_by_student_id, user_id: user.id }, transaction,
+  }),
+  prepare(row) { checkEdit(row.status === 'booked', 'Booking is no longer active'); },
 });
 
 module.exports = router;

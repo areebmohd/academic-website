@@ -10,16 +10,41 @@ function getUploadDir() {
   return dir;
 }
 
-const storage = multer.diskStorage({
+const disk = multer.diskStorage({
   destination: (req, file, cb) => cb(null, getUploadDir()),
   filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname || '').toLowerCase();
+    const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'application/pdf': '.pdf' }[file.mimetype];
     const safeName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`;
     cb(null, safeName);
   },
 });
 
-const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']);
+const storage = {
+  _removeFile: disk._removeFile.bind(disk),
+  _handleFile(req, file, done) {
+    disk._handleFile(req, file, async (err, info) => {
+      if (err) return done(err);
+      try {
+        const handle = await fs.promises.open(info.path, 'r');
+        const header = Buffer.alloc(12);
+        try { await handle.read(header, 0, header.length, 0); } finally { await handle.close(); }
+        const valid = {
+          'image/png': header.subarray(0, 8).toString('hex') === '89504e470d0a1a0a',
+          'image/jpeg': header.subarray(0, 3).toString('hex') === 'ffd8ff',
+          'image/webp': header.toString('ascii', 0, 4) === 'RIFF' && header.toString('ascii', 8) === 'WEBP',
+          'application/pdf': header.toString('ascii', 0, 5) === '%PDF-',
+        };
+        if (!valid[file.mimetype]) throw Object.assign(new Error('File content does not match the selected type'), { status: 400 });
+        return done(null, info);
+      } catch (error) {
+        await fs.promises.unlink(info.path).catch(() => {});
+        return done(error);
+      }
+    });
+  },
+};
+
+const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const ALLOWED_DOC_MIMES = new Set([
   'image/png',
   'image/jpeg',
@@ -33,7 +58,7 @@ function createImageUpload(maxSizeMb = 2) {
     limits: { fileSize: maxSizeMb * 1024 * 1024 },
     fileFilter: (req, file, cb) => {
       if (!ALLOWED_IMAGE_MIMES.has(file.mimetype)) {
-        return cb(new Error('Only PNG, JPG, WebP, or SVG images are allowed'));
+        return cb(Object.assign(new Error('Only PNG, JPG, or WebP images are allowed'), { code: 'UPLOAD_ERROR' }));
       }
       return cb(null, true);
     },
@@ -46,7 +71,7 @@ function createDocUpload(maxSizeMb = 5) {
     limits: { fileSize: maxSizeMb * 1024 * 1024 },
     fileFilter: (req, file, cb) => {
       if (!ALLOWED_DOC_MIMES.has(file.mimetype)) {
-        return cb(new Error('Only PDF, PNG, JPG, or WebP files are allowed'));
+        return cb(Object.assign(new Error('Only PDF, PNG, JPG, or WebP files are allowed'), { code: 'UPLOAD_ERROR' }));
       }
       return cb(null, true);
     },

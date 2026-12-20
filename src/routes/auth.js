@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const rateLimit = require('express-rate-limit');
 const { Op } = require('sequelize');
 const { z } = require('zod');
-const { User, Role, PasswordReset } = require('../db/models');
+const { sequelize, User, Role, PasswordReset } = require('../db/models');
 const { requireAuth } = require('../middleware/auth');
 const { ensureCsrfToken } = require('../middleware/csrf');
 const { validateBody } = require('../middleware/validate');
@@ -65,7 +65,7 @@ router.post('/login', authLimiter, validateBody(loginSchema), async (req, res, n
       include: [{ model: Role, as: 'roles', through: { attributes: [] } }],
     });
 
-    if (!user || !bcrypt.compareSync(password, user.password_hash)) {
+    if (!user || !await bcrypt.compare(password, user.password_hash)) {
       return sendError(res, 401, 'INVALID_CREDENTIALS', 'Invalid email/phone or password');
     }
 
@@ -74,6 +74,9 @@ router.post('/login', authLimiter, validateBody(loginSchema), async (req, res, n
     }
 
     const roleNames = (user.roles || []).map((r) => r.name);
+    const csrfToken = req.session.csrfToken;
+    await new Promise((resolve, reject) => req.session.regenerate((err) => err ? reject(err) : resolve()));
+    req.session.csrfToken = csrfToken;
     req.session.user = {
       id: user.id,
       tokenVersion: user.token_version,
@@ -118,11 +121,11 @@ router.post('/change-password', requireAuth, validateBody(changePasswordSchema),
   try {
     const { current_password, new_password } = req.validatedBody;
     const user = await User.findByPk(req.authUser.id);
-    if (!user || !bcrypt.compareSync(current_password, user.password_hash)) {
+    if (!user || !await bcrypt.compare(current_password, user.password_hash)) {
       return sendError(res, 401, 'INVALID_PASSWORD', 'Current password is incorrect');
     }
 
-    const nextHash = bcrypt.hashSync(new_password, 10);
+    const nextHash = await bcrypt.hash(new_password, 10);
     const nextVersion = user.token_version + 1;
     await user.update({ password_hash: nextHash, token_version: nextVersion });
     req.session.user.tokenVersion = nextVersion;
@@ -140,8 +143,8 @@ router.post('/forgot-password', authLimiter, validateBody(forgotSchema), async (
 
     let devOtp = null;
     if (user) {
-      const otp = String(Math.floor(100000 + Math.random() * 900000));
-      const otpHash = bcrypt.hashSync(otp, 8);
+      const otp = String(require('node:crypto').randomInt(100000, 1000000));
+      const otpHash = await bcrypt.hash(otp, 8);
       const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
 
       await PasswordReset.create({
@@ -187,14 +190,17 @@ router.post('/reset-password', authLimiter, validateBody(resetSchema), async (re
       order: [['id', 'DESC']],
     });
 
-    if (!latestReset || !bcrypt.compareSync(otp, latestReset.otp_hash)) {
+    if (!latestReset || !await bcrypt.compare(otp, latestReset.otp_hash)) {
       return sendError(res, 400, 'INVALID_OTP', 'Invalid or expired OTP');
     }
 
-    await latestReset.update({ used_at: new Date() });
-    await user.update({
-      password_hash: bcrypt.hashSync(new_password, 10),
-      token_version: user.token_version + 1,
+    const password_hash = await bcrypt.hash(new_password, 10);
+    await sequelize.transaction(async (transaction) => {
+      const [used] = await PasswordReset.update({ used_at: new Date() }, {
+        where: { user_id: user.id, used_at: null, id: { [Op.lte]: latestReset.id } }, transaction,
+      });
+      if (!used) throw Object.assign(new Error('Invalid or expired OTP'), { status: 400, code: 'INVALID_OTP' });
+      await user.update({ password_hash, token_version: user.token_version + 1 }, { transaction });
     });
 
     return res.json({ message: 'Password has been reset successfully' });

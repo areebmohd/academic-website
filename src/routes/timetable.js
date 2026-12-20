@@ -1,14 +1,26 @@
 const express = require('express');
 const { Op } = require('sequelize');
 const { z } = require('zod');
-const { TimetableSlot, Group, Subject, User, Student, Enrollment } = require('../db/models');
+const { sequelize, TimetableSlot, Group, Subject, User, Student, Enrollment } = require('../db/models');
 const { requireAuth, requirePermission } = require('../middleware/auth');
 const { validateBody } = require('../middleware/validate');
 const { hasPermission } = require('../auth/permissions');
 const { getTeacherAssignedGroupIds } = require('../utils/pagination');
-const { sendError } = require('../utils/errors');
+const { AppError, sendError } = require('../utils/errors');
 
 const router = express.Router();
+
+function interval(period) {
+  const times = period.split('-').map((text) => {
+    const match = text.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+    if (!match) return NaN;
+    const hour = Number(match[1]);
+    const minute = Number(match[2]);
+    if (minute > 59 || (match[3] ? hour < 1 || hour > 12 : hour > 23)) return NaN;
+    return 60 * (match[3] ? hour % 12 + (match[3].toUpperCase() === 'PM' ? 12 : 0) : hour) + minute;
+  });
+  return times.length === 2 && times[0] < times[1] ? times : null;
+}
 
 const slotSchema = z.object({
   group_id: z.coerce.number().int().positive(),
@@ -60,14 +72,38 @@ router.get('/', requireAuth, requirePermission('timetable:read'), async (req, re
   }
 });
 
-router.post('/', requireAuth, requirePermission('timetable:manage'), validateBody(slotSchema), async (req, res, next) => {
+async function saveSlot(req, res, next) {
   try {
-    const item = await TimetableSlot.create(req.validatedBody);
-    return res.status(201).json({ item, message: 'Timetable slot created' });
+    const data = req.validatedBody;
+    const range = interval(data.period_time);
+    if (!range) return sendError(res, 400, 'INVALID_PERIOD', 'Enter a valid start and end time');
+    const item = await sequelize.transaction({ type: 'IMMEDIATE' }, async (transaction) => {
+      if (sequelize.getDialect() === 'postgres') {
+        await sequelize.query('LOCK TABLE timetable_slots IN SHARE ROW EXCLUSIVE MODE', { transaction });
+      }
+      const current = req.params.id ? await TimetableSlot.findByPk(req.params.id, { transaction }) : null;
+      if (req.params.id && !current) throw new AppError(404, 'NOT_FOUND', 'Timetable slot not found');
+      const slots = await TimetableSlot.findAll({ where: { day_of_week: data.day_of_week }, transaction });
+      const clash = slots.some((slot) => {
+        if (slot.id === current?.id) return false;
+        const other = interval(slot.period_time);
+        const shared = slot.group_id === data.group_id || (data.teacher_id && slot.teacher_id === data.teacher_id)
+          || (data.room && slot.room?.trim().toLowerCase() === data.room.toLowerCase());
+        return shared && other && range[0] < other[1] && other[0] < range[1];
+      });
+      if (clash) throw Object.assign(new Error('Group, teacher or room already scheduled for this time'), {
+        status: 409, code: 'SLOT_CONFLICT',
+      });
+      return current ? current.update(data, { transaction }) : TimetableSlot.create(data, { transaction });
+    });
+    return res.status(req.params.id ? 200 : 201).json({ item, message: req.params.id ? 'Timetable slot updated' : 'Timetable slot created' });
   } catch (err) {
     return next(err);
   }
-});
+}
+
+router.post('/', requireAuth, requirePermission('timetable:manage'), validateBody(slotSchema), saveSlot);
+router.put('/:id', requireAuth, requirePermission('timetable:manage'), validateBody(slotSchema), saveSlot);
 
 router.delete('/:id', requireAuth, requirePermission('timetable:manage'), async (req, res, next) => {
   try {

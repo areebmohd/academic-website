@@ -166,6 +166,10 @@ describe('Phase 4: Assignments, Quizzes, Exams, Marks & Results', () => {
     const quizList = await stuAgent.get('/api/quizzes');
     const qId = quizList.body.items[0].questions[0].id;
 
+    const start = await stuAgent.post('/api/quizzes/' + qRes.body.item.id + '/start').set('X-CSRF-Token', stuCsrf);
+    expect(start.status).toBe(200);
+    expect(start.body.questions[0].id).toBe(qId);
+    expect(start.body.questions[0].correct_option).toBeUndefined();
     const attRes = await stuAgent.post(`/api/quizzes/${qRes.body.item.id}/attempt`).set('X-CSRF-Token', stuCsrf).send({
       answers: { [String(qId)]: '4' },
     });
@@ -211,5 +215,23 @@ describe('Phase 4: Assignments, Quizzes, Exams, Marks & Results', () => {
 
     const forbiddenCard = await stuAgent.get(`/api/results/report-card/${student2Id}`);
     expect(forbiddenCard.status).toBe(403);
+  });
+  it('keeps one server deadline and scores short answers', async () => {
+    const created = await adminAgent.post('/api/quizzes').set('X-CSRF-Token', adminCsrf).send({
+      group_id: groupId, subject_id: subjectId, title: 'Short answer',
+      questions: [{ question_type: 'short', prompt: 'Capital of Japan?', correct_option: 'Tokyo', marks: 3 }],
+    });
+    expect(created.status).toBe(201);
+    const path = '/api/quizzes/' + created.body.item.id;
+    const student = request.agent(app);
+    const token = await getCsrf(student);
+    const post = (route, body) => student.post(route).set('X-CSRF-Token', token).send(body);
+    await post('/api/auth/login', { identifier: 's1@apex.edu', password: 'Password123' });
+    expect((await post(path + '/attempt', { answers: {} })).status).toBe(409);
+    const started = await post(path + '/start', {});
+    expect(started.status).toBe(200);
+    expect((await post(path + '/start', {})).body.deadline).toBe(started.body.deadline);
+    const attempt = await post(path + '/attempt', { answers: { [started.body.questions[0].id]: ' tokyo ' } });
+    expect(attempt.body.attempt.score).toBe(3);
   });
 });

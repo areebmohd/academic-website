@@ -1,3 +1,5 @@
+const { registerEdit, checkEdit } = require('../middleware/edit');
+const { today } = require('../utils/date');
 const express = require('express');
 const { Op } = require('sequelize');
 const PDFDocument = require('pdfkit');
@@ -169,13 +171,15 @@ router.post('/', requireAuth, validateBody(upsertSalarySchema), async (req, res,
 
     let item;
     if (existing) {
-      item = await existing.update({
+      const [changed] = await TeacherSalary.update({
         base_salary: data.base_salary,
         bonus: data.bonus,
         deductions: data.deductions,
         net_salary,
         notes: data.notes || existing.notes,
-      });
+      }, { where: { id: existing.id, status: 'pending' } });
+      if (!changed) return sendError(res, 409, 'ALREADY_PAID', 'Paid salary cannot be edited');
+      item = await existing.reload();
     } else {
       item = await TeacherSalary.create({
         teacher_id: data.teacher_id,
@@ -193,7 +197,7 @@ router.post('/', requireAuth, validateBody(upsertSalarySchema), async (req, res,
     await logActivity({
       userId: req.authUser.id,
       action: existing ? 'UPDATE' : 'CREATE',
-      entity: 'TeacherSalary',
+      entityType: 'TeacherSalary',
       entityId: item.id,
       details: { teacher_id: data.teacher_id, month: data.month, net_salary },
     });
@@ -217,20 +221,22 @@ router.put('/:id/pay', requireAuth, validateBody(paySchema), async (req, res, ne
     if (!item) return sendError(res, 404, 'NOT_FOUND', 'Salary record not found');
 
     const data = req.validatedBody;
-    const paidDate = data.paid_date || new Date().toISOString().slice(0, 10);
+    const paidDate = data.paid_date || today();
 
-    await item.update({
+    const [changed] = await TeacherSalary.update({
       status: 'paid',
       paid_date: paidDate,
       payment_method: data.payment_method,
       reference_no: data.reference_no || null,
       notes: data.notes || item.notes,
-    });
+    }, { where: { id: item.id, status: 'pending' } });
+    if (!changed) return sendError(res, 409, 'ALREADY_PAID', 'Salary already paid');
+    await item.reload();
 
     await logActivity({
       userId: req.authUser.id,
       action: 'PAY_SALARY',
-      entity: 'TeacherSalary',
+      entityType: 'TeacherSalary',
       entityId: item.id,
       details: { teacher_id: item.teacher_id, month: item.month, net_salary: item.net_salary, payment_method: data.payment_method },
     });
@@ -341,6 +347,14 @@ router.get('/:id/slip/pdf', requireAuth, async (req, res, next) => {
   } catch (err) {
     return next(err);
   }
+});
+
+registerEdit(router, '/:id', TeacherSalary, upsertSalarySchema.omit({ teacher_id: true, month: true }), {
+  permission: 'salary:manage',
+  prepare(row, fields) {
+    checkEdit(row.status === 'pending', 'Paid salaries are locked');
+    fields.net_salary = Math.max(0, Math.round((fields.base_salary + fields.bonus - fields.deductions) * 100) / 100);
+  },
 });
 
 module.exports = router;

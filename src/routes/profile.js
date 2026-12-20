@@ -1,3 +1,4 @@
+const { registerEdit } = require('../middleware/edit');
 const express = require('express');
 const { z } = require('zod');
 const { User, Student, Enrollment, Group, UserDocument } = require('../db/models');
@@ -145,5 +146,10 @@ router.delete('/documents/:id', requireAuth, async (req, res, next) => {
     return next(err);
   }
 });
+
+registerEdit(router, '/documents/:id', UserDocument, z.object({
+  title: z.string().trim().min(1).max(150),
+  doc_type: z.enum(['id_proof', 'marksheet', 'receipt', 'other']),
+}), { owns: (user, row) => row.user_id === user.id });
 
 module.exports = router;

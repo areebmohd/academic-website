@@ -6,7 +6,7 @@ Each client gets an isolated deployment (own server/container and own database).
 
 ## Option 1: Docker Compose (App + PostgreSQL)
 
-1. Copy `.env.example` to `.env` (or edit `docker-compose.yml` environment variables with strong secrets).
+1. Copy .env.example to .env. Set independent random values for POSTGRES_PASSWORD (URL-safe characters) and SESSION_SECRET (at least 32 characters). Existing volumes need the current database password. Set BASE_URL to the public HTTPS origin. Set TRUST_PROXY=true only behind one trusted proxy. For direct local HTTP testing set COOKIE_SECURE=false.
 2. Create an empty config file so Docker mounts it cleanly:
    ```bash
    touch institute.config.json
@@ -15,7 +15,7 @@ Each client gets an isolated deployment (own server/container and own database).
    ```bash
    docker compose up -d --build
    ```
-4. The container automatically runs `npm run migrate` and starts on port `3000`.
+4. The server automatically runs migrations and starts on port `3000`.
 5. Open `https://your-domain.com` (or `http://server-ip:3000`) to complete the **First-Run Setup Wizard**.
 
 ---
@@ -84,7 +84,13 @@ sudo certbot --nginx -d portal.clientschool.com
 
 ---
 
-## Safe Update Procedure (Zero Data Loss)
+## Backup and recovery
+
+Pause writes while taking a snapshot. Use npm run backup from the project root, or docker compose exec app npm run backup in Compose. PostgreSQL requires a compatible pg_dump client. Copy the resulting directory to encrypted storage outside the server. Only accept snapshots containing complete.json. They include password hashes and private files. Save deployment secrets separately. The dashboard JSON export excludes credentials and file contents.
+
+Restore into an isolated directory and an empty database first. Copy the uploads directory and institute.config.json (if present) to their configured locations. For SQLite point DB_STORAGE to a writable copy of database.sqlite. For PostgreSQL run pg_restore --exit-on-error --no-owner --dbname=NEW_DATABASE database.dump using the replacement database credentials. Set the new DATABASE_URL, rotate SESSION_SECRET and run migrations. Verify record counts, logins, uploaded documents and receipts before switching traffic. Keep the original deployment intact until checks pass.
+
+## Update procedure
 
 Client-specific files (`.env`, `institute.config.json`, `uploads/`, `backups/`, and the database) are ignored by Git (`.gitignore`).
 

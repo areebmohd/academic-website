@@ -1,3 +1,4 @@
+const { registerEdit, checkEdit } = require('../middleware/edit');
 const express = require('express');
 const { Op } = require('sequelize');
 const { z } = require('zod');
@@ -86,7 +87,12 @@ router.post('/', requireAuth, requirePermission('groups:manage'), validateBody(g
   }
 });
 
-router.put('/:id', requireAuth, requirePermission('groups:manage'), validateBody(groupSchema.partial()), async (req, res, next) => {
+router.put('/:id', requireAuth, requirePermission('groups:manage'), validateBody(z.object({
+  name: groupSchema.shape.name.optional(),
+  section: z.string().trim().max(60).optional(),
+  academic_session: z.string().trim().min(2).max(64).optional(),
+  is_archived: z.boolean().optional(),
+})), async (req, res, next) => {
   try {
     const group = await Group.findByPk(req.params.id);
     if (!group) return sendError(res, 404, 'NOT_FOUND', 'Group not found');
@@ -155,6 +161,16 @@ router.delete('/:id/assignments/:assignmentId', requireAuth, requirePermission('
   } catch (err) {
     return next(err);
   }
+});
+
+registerEdit(router, '/teachers/:id', TeacherAssignment, assignTeacherSchema.pick({ teacher_id: true }), {
+  permission: 'groups:manage',
+  async prepare(row, fields, transaction) {
+    const teacher = await User.findByPk(fields.teacher_id, {
+      include: [{ model: Role, as: 'roles', where: { name: 'teacher' }, required: true }], transaction,
+    });
+    checkEdit(teacher?.is_active, 'Choose an active teacher');
+  },
 });
 
 module.exports = router;

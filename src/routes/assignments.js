@@ -1,3 +1,5 @@
+const { registerEdit, checkEdit } = require('../middleware/edit');
+const { teaches } = require('../auth/scope');
 const express = require('express');
 const { Op } = require('sequelize');
 const { z } = require('zod');
@@ -34,6 +36,7 @@ router.get('/', requireAuth, async (req, res, next) => {
     const isAdmin = hasPermission(req.authUser.roles, 'users:manage');
     const isTeacher = hasPermission(req.authUser.roles, 'assignments:manage');
     const where = {};
+    let studentId;
 
     if (!isAdmin) {
       if (isTeacher) {
@@ -43,6 +46,7 @@ router.get('/', requireAuth, async (req, res, next) => {
       } else {
         const stu = await Student.findOne({ where: { user_id: req.authUser.id } });
         if (!stu) return res.json({ items: [], pagination: { page, limit, total: 0 } });
+        studentId = stu.id;
         const enrs = await Enrollment.findAll({ where: { student_id: stu.id, status: 'active' } });
         const gIds = enrs.map((e) => e.group_id);
         if (gIds.length === 0) return res.json({ items: [], pagination: { page, limit, total: 0 } });
@@ -62,6 +66,13 @@ router.get('/', requireAuth, async (req, res, next) => {
       offset,
     });
 
+    if (studentId && rows.length) {
+      const submissions = await Submission.findAll({
+        where: { assignment_id: rows.map((a) => a.id), student_id: studentId },
+      });
+      const byAssignment = new Map(submissions.map((s) => [s.assignment_id, s]));
+      for (const row of rows) row.setDataValue('my_submission', byAssignment.get(row.id) || null);
+    }
     return res.json({ items: rows, pagination: { page, limit, total: count } });
   } catch (err) {
     return next(err);
@@ -99,14 +110,21 @@ router.post('/:id/submit', requireAuth, requirePermission('assignments:submit'),
 
     const filePath = req.file ? `/uploads/${req.file.filename}` : null;
     const contentText = req.body?.content_text ? String(req.body.content_text).trim() : null;
-    if (!filePath && !contentText) {
+    const existing = await Submission.findOne({ where: { assignment_id: assignment.id, student_id: stu.id } });
+    if (!filePath && !contentText && !existing?.file_path) {
       return sendError(res, 400, 'VALIDATION_ERROR', 'Provide submission text or file');
     }
 
-    const existing = await Submission.findOne({ where: { assignment_id: assignment.id, student_id: stu.id } });
-    const item = existing
-      ? await existing.update({ content_text: contentText, file_path: filePath || existing.file_path, submitted_at: new Date() })
-      : await Submission.create({ assignment_id: assignment.id, student_id: stu.id, content_text: contentText, file_path: filePath });
+    let item;
+    if (existing) {
+      const [changed] = await Submission.update({
+        content_text: contentText, file_path: filePath || existing.file_path, submitted_at: new Date(),
+      }, { where: { id: existing.id, marks_obtained: null } });
+      if (!changed) return sendError(res, 409, 'GRADED', 'Graded work cannot be replaced');
+      item = await existing.reload();
+    } else {
+      item = await Submission.create({ assignment_id: assignment.id, student_id: stu.id, content_text: contentText, file_path: filePath });
+    }
 
     return res.status(201).json({ item, message: 'Assignment submitted' });
   } catch (err) {
@@ -120,6 +138,7 @@ router.get('/:id/submissions', requireAuth, async (req, res, next) => {
     if (!assignment) return sendError(res, 404, 'NOT_FOUND', 'Assignment not found');
 
     if (hasPermission(req.authUser.roles, 'assignments:manage')) {
+      if (!await teaches(req.authUser, assignment.group_id)) return sendError(res, 403, 'FORBIDDEN', 'Not assigned to this group');
       const items = await Submission.findAll({
         where: { assignment_id: assignment.id },
         include: [{ model: Student, as: 'student', include: [{ model: User, as: 'user', attributes: ['id', 'name'] }] }],
@@ -141,6 +160,7 @@ router.put('/submissions/:subId/grade', requireAuth, requirePermission('assignme
     const sub = await Submission.findByPk(req.params.subId, { include: [{ model: Assignment, as: 'assignment' }] });
     if (!sub) return sendError(res, 404, 'NOT_FOUND', 'Submission not found');
 
+    if (!await teaches(req.authUser, sub.assignment.group_id)) return sendError(res, 403, 'FORBIDDEN', 'Not assigned to this group');
     if (req.validatedBody.marks_obtained > (sub.assignment?.max_marks || 100)) {
       return sendError(res, 400, 'INVALID_MARKS', 'Marks exceed assignment maximum');
     }
@@ -153,6 +173,18 @@ router.put('/submissions/:subId/grade', requireAuth, requirePermission('assignme
   } catch (err) {
     return next(err);
   }
+});
+
+registerEdit(router, '/:id', Assignment, assignmentSchema.pick({ title: true, description: true, deadline: true, max_marks: true })
+  .extend({ deadline: z.iso.date() }), {
+  permission: 'assignments:manage',
+  owns: (user, row) => teaches(user, row.group_id),
+  async prepare(row, fields, transaction) {
+    if (fields.max_marks !== row.max_marks) {
+      checkEdit(!await Submission.count({ where: { assignment_id: row.id }, transaction }),
+        'Maximum marks are locked after the first submission');
+    }
+  },
 });
 
 module.exports = router;

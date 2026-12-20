@@ -11,7 +11,7 @@ async function runMigrations(dbInstance = sequelize) {
     name: { type: DataTypes.STRING(255), primaryKey: true, allowNull: false },
   });
 
-  const [appliedRows] = await dbInstance.query('SELECT name FROM SequelizeMeta');
+  const [appliedRows] = await dbInstance.query('SELECT name FROM "SequelizeMeta"');
   const applied = new Set(appliedRows.map((r) => r.name));
 
   const migrationsDir = path.join(__dirname, 'migrations');
@@ -20,10 +20,14 @@ async function runMigrations(dbInstance = sequelize) {
   for (const file of files) {
     if (applied.has(file)) continue;
     const migration = require(path.join(migrationsDir, file));
-    await migration.up(queryInterface);
-    await dbInstance.query('INSERT INTO SequelizeMeta (name) VALUES (?)', {
-      replacements: [file],
-    });
+    const apply = async (transaction) => {
+      await migration.up(queryInterface, transaction);
+      await dbInstance.query('INSERT INTO "SequelizeMeta" (name) VALUES (?)', {
+        replacements: [file], transaction,
+      });
+    };
+    if (migration.transactional) await dbInstance.transaction(apply);
+    else await apply();
   }
 }
 
