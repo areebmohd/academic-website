@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 210">
+ <defs>
+  <linearGradient id="wall" x2="0" y2="1"><stop stop-color="#fff9e6"/><stop offset="1" stop-color="#e9c493"/></linearGradient>
+  <pattern id="windows" width="24" height="34" patternUnits="userSpaceOnUse">
+   <path fill="#fff5db" d="M4 30V12a8 8 0 0 1 16 0v18z"/>
+   <path fill="#346394" d="M6 28V13a6 6 0 0 1 12 0v15z"/>
+   <path stroke="#96c6df" d="M12 7v21m-6-13h12"/>
+  </pattern>
+  <g id="wing">
+   <path fill="url(#wall)" d="M0 120h144v80H0z"/>
+   <path fill="#255389" d="M-5 123l15-20h124l15 20z"/>
+   <path fill="#193e72" d="M-5 122h154v5H-5z"/>
+   <path fill="url(#windows)" d="M0 136h144v64H0z"/>
+   <path fill="#fdf3d9" d="M0 130h144v4H0zm0 37h144v4H0z"/>
+  </g>
+  <g id="tree">
+   <path fill="currentColor" d="M0 0C-42 0-12-79 0-79S42 0 0 0"/>
+   <path fill="#133f61" opacity=".22" d="M0 0v-79C12-79 42 0 0 0"/>
+   <path stroke="#1b4964" stroke-width="3" d="M0 20v-70m0 37-10-13m10 4 10-14"/>
+  </g>
+  <g id="column" fill="#fff7dd"><path d="M0 0h17v5H0zm3 5h11v55H3zm-3 55h17v5H0z"/><path fill="#dfb784" d="M11 5h3v55h-3z"/></g>
+ </defs>
+ <circle cx="444" cy="93" r="61" fill="#ffe0a0"/>
+ <path fill="#fff" opacity=".75" d="M42 91q0-12 20-12 12-32 43-10 18-3 25 12 20-1 21 10zm406-34q2-12 23-11 15-38 53-9 30-3 35 20z"/>
+ <path fill="none" stroke="#4973a3" stroke-width="2.5" stroke-linecap="round" d="M167 46q8 0 12 7 3-8 12-9m12-15q6 0 9 5 3-6 9-7m176 15q6 0 9 5 3-6 9-7"/>
+ <path fill="#a5c9ee" d="M0 210q140-169 310-62Q496 78 600 92v118z"/>
+ <path fill="#74abce" d="M20 210Q140 90 290 160q200-76 310-46v96z"/>
+ <use href="#tree" transform="translate(118 179) scale(1.25)" color="#4e9eb2"/>
+ <use href="#tree" transform="translate(535 170) scale(1.5)" color="#479ba9"/>
+ <use href="#wing" x="144"/><use href="#wing" x="384"/>
+ <path fill="url(#wall)" d="M302 60h68v73h-68z"/>
+ <path fill="#214b81" d="M293 63l43-33 43 33zM335 34V5h2v29z"/>
+ <path fill="#ed835b" d="M337 5q12 5 26 1l-5 7 5 7q-14 4-26-1z"/>
+ <circle cx="336" cy="83" r="16" fill="white" stroke="#255389" stroke-width="4"/>
+ <path d="M336 72v11l8 5" fill="none" stroke="#255389" stroke-width="3"/>
+ <path fill="#bb865c" d="M270 127h132v73H270z"/>
+ <path fill="#254e7c" d="M310 200v-30a26 26 0 0 1 52 0v30z"/>
+ <path fill="#f4d9a8" stroke="#fff9e7" stroke-width="5" d="M266 128l70-30 70 30z"/>
+ <path fill="none" stroke="#285483" stroke-width="6" d="M259 127l77-34 77 34"/>
+ <use href="#column" x="271" y="132"/><use href="#column" x="295" y="132"/><use href="#column" x="360" y="132"/><use href="#column" x="384" y="132"/>
+ <path fill="#8b9db7" d="M264 196h144v14H264z"/><path stroke="#ffefd1" stroke-width="4" d="M264 197h144m-150 7h156"/>
+ <use href="#tree" x="151" y="194" color="#218b91"/><use href="#tree" x="511" y="197" color="#247888"/>
+ <use href="#tree" transform="translate(563 189) scale(1.4)" color="#276086"/>
+ <path fill="#378896" d="M8 210q14-27 59-22 44-50 95-5 48-20 84 27zm421 0q12-38 60-25 54-38 111-24v49z"/>
+ <path fill="#204d7b" d="M46 210q45-37 94-9 34-22 79 9zm412 0q37-32 77-10 35-34 65-22v32z"/>
+</svg>

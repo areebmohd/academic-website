@@ -130,7 +130,7 @@ function avatarBadgeHtml(user, size = 30) {
   if (user && user.avatar_path) {
     return `<img src="${escapeHtml(user.avatar_path)}" alt="${escapeHtml(user.name || 'User')}" style="width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;flex-shrink:0;border:1px solid var(--border);" />`;
   }
-  return `<span style="width:${size}px;height:${size}px;border-radius:50%;background:#111111;color:#fff;font-size:${Math.round(size * 0.38)}px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${escapeHtml(getInitials(user?.name || 'U'))}</span>`;
+  return `<span style="width:${size}px;height:${size}px;border-radius:50%;background:var(--primary-soft);color:var(--primary);font-size:${Math.round(size * 0.38)}px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">${escapeHtml(getInitials(user?.name || 'U'))}</span>`;
 }
 
 function applyBranding() {
@@ -530,172 +530,129 @@ function renderSidebar() {
   });
 }
 
-function donutSvg(pct, label) {
-  const r = 38;
-  const circ = 2 * Math.PI * r;
-  const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
-  const offset = circ - (clamped / 100) * circ;
-  return `
-    <div class="donut-wrap">
-      <svg width="96" height="96" viewBox="0 0 96 96">
-        <circle cx="48" cy="48" r="${r}" fill="none" stroke="#e2e8f0" stroke-width="10"/>
-        <circle cx="48" cy="48" r="${r}" fill="none" stroke="var(--accent)" stroke-width="10" stroke-linecap="round"
-          stroke-dasharray="${circ}" stroke-dashoffset="${offset}" transform="rotate(-90 48 48)"/>
-        <text x="48" y="53" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">${clamped}%</text>
-      </svg>
-      <div>
-        <div style="font-size:12px;font-weight:700;text-transform:uppercase;color:var(--muted);">${escapeHtml(label)}</div>
-        <div style="font-size:13.5px;color:var(--text-secondary);margin-top:4px;">Live average across records</div>
-      </div>
-    </div>
-  `;
+function progressRings(metrics) {
+  const colors = ['var(--primary)', 'var(--teal)', 'var(--violet)'];
+  return `<div class="progress-rings">
+    <svg viewBox="0 0 140 140" aria-hidden="true">
+      ${metrics.map(([, value], i) => {
+        const radius = 61 - 14 * i;
+        const pct = Math.max(0, Math.min(Number(value) || 0, 100));
+        return `<circle cx="70" cy="70" r="${radius}" stroke="#edf1f8"/>
+          <circle cx="70" cy="70" r="${radius}" stroke="${colors[i]}" pathLength="100"
+            stroke-dasharray="${pct} 100" transform="rotate(-90 70 70)"/>`;
+      }).join('')}
+    </svg>
+    <dl>${metrics.map(([label, value], i) => `<div>
+      <dt><i style="background:${colors[i]}"></i>${escapeHtml(label)}</dt>
+      <dd>${value == null ? '—' : escapeHtml(String(value)) + '%'}</dd>
+    </div>`).join('')}</dl>
+  </div>`;
 }
 
 async function renderOverview() {
   const c = state.config;
-  setHeader(
-    'Institute Overview',
-    `${L('session', 'Session')} ${c.academicSession} | Grading ${c.grading.toUpperCase()}`
-  );
-
-  const [dashRes, ttRes] = await Promise.all([
+  setHeader('Overview', `${L('session', 'Session')} ${c.academicSession}  ·  ${c.grading.toUpperCase()} grading`);
+  const canViewSchedule = hasPerm('timetable:read');
+  const [dash, timetable] = await Promise.all([
     apiRequest('/api/reports/dashboard'),
-    hasPerm('timetable:read') ? apiRequest('/api/timetable') : Promise.resolve({ items: [] }),
+    canViewSchedule ? apiRequest('/api/timetable') : Promise.resolve({ items: [] }),
   ]);
-  const dash = dashRes;
+  if (state.activeTab !== 'overview') return;
+
   const m = dash.metrics || {};
+  const admin = dash.scope === 'admin';
+  const teacher = dash.scope === 'teacher';
+  const now = new Date();
+  const weekday = now.toLocaleDateString('en-US', { weekday: 'long' });
+  const date = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const slots = (timetable.items || []).filter(s => s.day_of_week === weekday);
+  const money = amount => '₹' + Number(amount ?? 0).toLocaleString('en-IN');
+  const percent = value => `${value ?? 0}%`;
+  const groups = L('groupPlural', 'Groups');
+  const subjects = L('subjectPlural', 'Subjects');
+  const syllabus = `${m.syllabusCompleted ?? 0} of ${m.syllabusTotal ?? 0} topics`;
+  const leaves = `${m.pendingLeaves ?? 0} pending leave requests`;
+  const salary = m.latestSalary;
+  const stats = admin ? [
+    ['users', 'Total students', m.totalStudents, `${m.totalTeachers} teachers`, `${m.totalGroups} ${groups}  ·  ${m.totalSubjects} ${subjects}`],
+    ['attendance', 'Attendance', percent(m.attendanceAverage), `Teachers  ·  ${percent(m.teacherAttendanceAverage)}`, leaves],
+    ['fees', 'Fees collected', money(m.feesCollected), `${money(m.feesDue)} outstanding`, `${money(m.salariesPending)} payroll due`],
+    ['syllabus', 'Syllabus covered', percent(m.syllabusPercent), syllabus, `${m.totalExams} exams  ·  ${m.totalCertificates} certificates`],
+  ] : teacher ? [
+    ['groups', `Assigned ${groups}`, m.assignedGroups, `${m.assignedStudents} students`, `${m.assignedSubjects} ${subjects}`],
+    ['attendance', 'Student attendance', percent(m.attendanceAverage), `My attendance  ·  ${percent(m.myAttendanceAverage)}`, leaves],
+    ['fees', 'Latest salary', salary ? money(salary.net_salary) : '—', salary?.month || 'No payroll yet', salary?.status],
+    ['syllabus', 'Syllabus covered', percent(m.syllabusPercent), syllabus, `${m.myOpenSlots} open slots  ·  ${m.myBookedSlots} booked`],
+  ] : [
+    ['attendance', 'My attendance', percent(m.attendanceAverage), m.groupName || 'Unassigned', `Leave  ·  ${m.approvedLeaves ?? 0} approved, ${m.pendingLeaves ?? 0} pending`],
+    ['fees', 'Fees paid', money(m.feesPaid), `${money(m.feesDue)} outstanding`],
+    ['syllabus', 'Syllabus covered', percent(m.syllabusPercent), syllabus, `${m.examsCount ?? 0} exams  ·  ${percent(m.examPercent)} average`],
+    ['certificates', 'Certificates', m.certificatesCount, `Assignments  ·  ${m.submissionsCount ?? 0}/${m.assignmentsCount ?? 0}`, `Quizzes  ·  ${m.quizAttemptsCount ?? 0}/${m.quizzesCount ?? 0}`],
+  ];
 
-  const quickButtons = [];
-  if (isModuleOn('attendance') && hasPerm('attendance:mark')) quickButtons.push({ tab: 'attendance', label: '+ Mark Attendance', cls: 'btn-primary' });
-  if (hasPerm('users:manage')) quickButtons.push({ tab: 'students', label: '+ Enroll Student', cls: 'btn-secondary' });
-  if (isModuleOn('fees') && hasPerm('fees:manage')) quickButtons.push({ tab: 'fees', label: '+ Record Fee Payment', cls: 'btn-secondary' });
-  if (isModuleOn('notices') && (hasPerm('notices:manage') || hasPerm('notices:create'))) quickButtons.push({ tab: 'notices', label: '+ Publish Notice', cls: 'btn-secondary' });
-  if (hasPerm('timetable:read')) quickButtons.push({ tab: 'timetable', label: 'View Timetable', cls: 'btn-secondary' });
+  const paid = Number((admin ? m.feesCollected : m.feesPaid) ?? 0);
+  const total = paid + Number(m.feesDue ?? 0);
+  const progress = [
+    [admin || teacher ? 'Student attendance' : 'My attendance', m.attendanceAverage],
+    ['Syllabus covered', m.syllabusTotal ? m.syllabusPercent : null],
+    teacher ? ['My attendance', m.myAttendanceAverage] :
+      [admin ? 'Fees collected' : 'Fees paid', total ? Math.round(paid * 100 / total) : null],
+  ];
+  const details = admin ? [
+    ['Assignments', m.totalAssignments], ['Quizzes', m.totalQuizzes], ['Notices', m.totalNotices],
+    ['Pending certificates', m.pendingCertificates], ['Open slots', m.openSlots], ['Booked slots', m.bookedSlots],
+    ['Salaries paid', money(m.salariesPaid)],
+  ] : teacher ? [
+    ['Exams', m.examsCount], ['Assignments', m.assignmentsCount], ['Quizzes', m.quizzesCount],
+  ] : [['Attendance threshold', percent(c.lowAttendanceThreshold)], ['Booked slots', m.bookedSlots]];
 
-  const quickHtml = quickButtons.length
-    ? `<div class="quick-actions">${quickButtons.map((b) => `<button type="button" class="btn btn-sm ${b.cls} quick-nav-btn" data-tab="${b.tab}">${escapeHtml(b.label)}</button>`).join('')}</div>`
-    : '';
-
-  let statsHtml = '';
-  let vizCardsHtml = '';
-  if (dash.scope === 'admin') {
-    const feeTotal = (m.feesCollected ?? 0) + (m.feesDue ?? 0);
-    const feePct = feeTotal > 0 ? Math.round(((m.feesCollected ?? 0) / feeTotal) * 100) : 100;
-    statsHtml = `
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">Total Students</span></div><div class="stat-value">${m.totalStudents ?? 0}</div><div class="stat-sub"><div>Teachers ${m.totalTeachers ?? 0}</div><div>${escapeHtml(L('groupPlural', 'Groups'))} ${m.totalGroups ?? 0} | ${escapeHtml(L('subjectPlural', 'Subjects'))} ${m.totalSubjects ?? 0}</div></div></div>
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">Attendance Average</span></div><div class="stat-value">${m.attendanceAverage ?? 0}%</div><div class="stat-sub"><div>Teacher Avg ${m.teacherAttendanceAverage ?? 0}%</div><div>Pending Leaves ${m.pendingLeaves ?? 0}</div></div></div>
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">Fees Collected</span></div><div class="stat-value">INR ${(m.feesCollected ?? 0).toLocaleString('en-IN')}</div><div class="stat-sub"><div>Due INR ${(m.feesDue ?? 0).toLocaleString('en-IN')}</div><div>Salary Paid INR ${(m.salariesPaid ?? 0).toLocaleString('en-IN')}</div></div></div>
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">Academics &amp; Certs</span></div><div class="stat-value">${m.syllabusPercent ?? 0}%</div><div class="stat-sub"><div>Syllabus (${m.syllabusCompleted ?? 0}/${m.syllabusTotal ?? 0})</div><div>Certs ${m.totalCertificates ?? 0} | Exams ${m.totalExams ?? 0}</div></div></div>
-    `;
-    vizCardsHtml = `
-      <div class="card">
-        <div class="card-header"><h3>Attendance Health</h3></div>
-        ${donutSvg(m.attendanceAverage ?? 0, `Students | Teacher Avg ${m.teacherAttendanceAverage ?? 0}%`)}
-      </div>
-      <div class="card">
-        <div class="card-header"><h3>Fee Collection Progress</h3></div>
-        <div style="font-size:24px;font-weight:800;color:var(--text);margin-bottom:6px;">${feePct}% Collected</div>
-        <div style="font-size:13px;color:var(--muted);">
-          <div>Pending balance INR ${(m.feesDue ?? 0).toLocaleString('en-IN')}</div>
-          <div>Pending Payroll INR ${(m.salariesPending ?? 0).toLocaleString('en-IN')}</div>
-        </div>
-        <div class="progress-track"><div class="progress-fill" style="width:${feePct}%"></div></div>
-      </div>
-      <div class="card">
-        <div class="card-header"><h3>Institute Activity Summary</h3></div>
-        <div class="ov-metric-grid">
-          <div class="ov-metric-chip"><span>Assignments</span><strong>${m.totalAssignments ?? 0}</strong></div>
-          <div class="ov-metric-chip"><span>Quizzes</span><strong>${m.totalQuizzes ?? 0}</strong></div>
-          <div class="ov-metric-chip"><span>Notices</span><strong>${m.totalNotices ?? 0}</strong></div>
-          <div class="ov-metric-chip"><span>Pending Certs</span><strong>${m.pendingCertificates ?? 0}</strong></div>
-          <div class="ov-metric-chip"><span>Open Slots</span><strong>${m.openSlots ?? 0}</strong></div>
-          <div class="ov-metric-chip"><span>Booked Slots</span><strong>${m.bookedSlots ?? 0}</strong></div>
-        </div>
-      </div>
-    `;
-  } else if (dash.scope === 'teacher') {
-    const sal = m.latestSalary;
-    statsHtml = `
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">Assigned ${escapeHtml(L('groupPlural', 'Groups'))}</span></div><div class="stat-value">${m.assignedGroups ?? 0}</div><div class="stat-sub"><div>Students ${m.assignedStudents ?? 0}</div><div>${escapeHtml(L('subjectPlural', 'Subjects'))} ${m.assignedSubjects ?? 0}</div></div></div>
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">Student Attendance</span></div><div class="stat-value">${m.attendanceAverage ?? 0}%</div><div class="stat-sub"><div>My Attendance ${m.myAttendanceAverage ?? 0}%</div><div>Pending Leaves ${m.pendingLeaves ?? 0}</div></div></div>
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">My Latest Salary</span></div><div class="stat-value">${sal ? `INR ${Number(sal.net_salary).toLocaleString('en-IN')}` : 'N/A'}</div><div class="stat-sub"><div>${sal ? `${escapeHtml(sal.month)} | ${escapeHtml(sal.status.toUpperCase())}` : 'No payroll yet'}</div></div></div>
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">Syllabus Progress</span></div><div class="stat-value">${m.syllabusPercent ?? 0}%</div><div class="stat-sub"><div>${m.syllabusCompleted ?? 0} of ${m.syllabusTotal ?? 0} topics</div><div>Slots ${m.myOpenSlots ?? 0} open | ${m.myBookedSlots ?? 0} booked</div></div></div>
-    `;
-    vizCardsHtml = `
-      <div class="card">
-        <div class="card-header"><h3>Student Attendance Health</h3></div>
-        ${donutSvg(m.attendanceAverage ?? 0, 'Assigned Groups Attendance')}
-      </div>
-      <div class="card">
-        <div class="card-header"><h3>My Attendance &amp; Teaching</h3></div>
-        <div style="font-size:24px;font-weight:800;color:var(--text);margin-bottom:6px;">${m.myAttendanceAverage ?? 0}% Present</div>
-        <div style="font-size:13px;color:var(--muted);">Syllabus ${m.syllabusPercent ?? 0}% complete</div>
-        <div class="progress-track"><div class="progress-fill" style="width:${m.syllabusPercent ?? 0}%"></div></div>
-        <div class="ov-metric-grid" style="margin-top:14px;">
-          <div class="ov-metric-chip"><span>Exams</span><strong>${m.examsCount ?? 0}</strong></div>
-          <div class="ov-metric-chip"><span>Assignments</span><strong>${m.assignmentsCount ?? 0}</strong></div>
-          <div class="ov-metric-chip"><span>Quizzes</span><strong>${m.quizzesCount ?? 0}</strong></div>
-          <div class="ov-metric-chip"><span>Pending Leaves</span><strong>${m.pendingLeaves ?? 0}</strong></div>
-        </div>
-      </div>
-    `;
-  } else {
-    const feeTotal = (m.feesPaid ?? 0) + (m.feesDue ?? 0);
-    const feePct = feeTotal > 0 ? Math.round(((m.feesPaid ?? 0) / feeTotal) * 100) : 100;
-    statsHtml = `
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">My Attendance</span></div><div class="stat-value">${m.attendanceAverage ?? 0}%</div><div class="stat-sub"><div>${m.groupName ? escapeHtml(m.groupName) : 'Unassigned'}</div><div>Leaves ${m.approvedLeaves ?? 0} approved | ${m.pendingLeaves ?? 0} pending</div></div></div>
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">Fees Paid</span></div><div class="stat-value">INR ${(m.feesPaid ?? 0).toLocaleString('en-IN')}</div><div class="stat-sub">Due INR ${(m.feesDue ?? 0).toLocaleString('en-IN')}</div></div>
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">Syllabus &amp; Exams</span></div><div class="stat-value">${m.syllabusPercent ?? 0}%</div><div class="stat-sub"><div>Syllabus (${m.syllabusCompleted ?? 0}/${m.syllabusTotal ?? 0})</div><div>Exams ${m.examsCount ?? 0} | Avg ${m.examPercent ?? 0}%</div></div></div>
-      <div class="stat-card"><div class="stat-top"><span class="stat-label">Tasks &amp; Certificates</span></div><div class="stat-value">${m.certificatesCount ?? 0}</div><div class="stat-sub"><div>Assignments ${m.submissionsCount ?? 0}/${m.assignmentsCount ?? 0}</div><div>Quizzes ${m.quizAttemptsCount ?? 0}/${m.quizzesCount ?? 0} | Slots ${m.bookedSlots ?? 0}</div></div></div>
-    `;
-    vizCardsHtml = `
-      <div class="card">
-        <div class="card-header"><h3>My Attendance Health</h3></div>
-        ${donutSvg(m.attendanceAverage ?? 0, `Threshold ${c.lowAttendanceThreshold}%`)}
-      </div>
-      <div class="card">
-        <div class="card-header"><h3>My Fee Progress</h3></div>
-        <div style="font-size:24px;font-weight:800;color:var(--text);margin-bottom:6px;">${feePct}% Paid</div>
-        <div style="font-size:13px;color:var(--muted);">Pending balance INR ${(m.feesDue ?? 0).toLocaleString('en-IN')}</div>
-        <div class="progress-track"><div class="progress-fill" style="width:${feePct}%"></div></div>
-      </div>
-    `;
-  }
-
-  const todayName = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date().getDay()];
-  const todaySlots = (ttRes.items || []).filter((s) => s.day_of_week === todayName);
+  const actions = [];
+  if (isModuleOn('attendance') && hasPerm('attendance:mark')) actions.push(['attendance', 'Mark attendance', 'attendance']);
+  if (hasPerm('users:manage')) actions.push(['students', 'Enroll student', 'users']);
+  if (isModuleOn('fees') && hasPerm('fees:manage')) actions.push(['fees', 'Record payment', 'fees']);
+  if (isModuleOn('notices') && (hasPerm('notices:manage') || hasPerm('notices:create'))) actions.push(['notices', 'Publish notice', 'notices']);
+  if (canViewSchedule) actions.push(['timetable', 'Timetable']);
+  if (!admin && hasPerm('calendar:read')) actions.push(['calendar', 'Calendar', 'calendar']);
 
   document.getElementById('viewContainer').innerHTML = `
-    ${quickHtml}
-    <div class="stats-grid">${statsHtml}</div>
-
-    <div class="viz-grid">
-      ${vizCardsHtml}
+    <section class="welcome">
+      <div>${ICONS.calendar} ${escapeHtml(date)}</div>
+      <h1>Welcome back, ${escapeHtml(state.user.name.trim())}!</h1>
+      <p>${escapeHtml(c.instituteName)} · ${admin ? 'Administration' : teacher ? 'Teacher portal' : 'Student portal'}</p>
+    </section>
+    <div class="quick-actions">${actions.map(([tab, label, icon], index) =>
+      `<button type="button" class="btn quick-nav-btn ${index ? 'btn-secondary' : 'btn-primary'}" data-tab="${tab}">${icon ? ICONS[icon] : ''}${label}</button>`
+    ).join('')}</div>
+    <div class="stats-grid">${stats.map(([icon, label, value, line, extra]) => `
+      <div class="stat-card">
+        <div class="stat-top"><span class="stat-icon">${ICONS[icon]}</span><span class="stat-label">${escapeHtml(label)}</span></div>
+        <div class="stat-value">${escapeHtml(String(value ?? 0))}</div>
+        <div class="stat-sub">${escapeHtml(line)}${extra ? `<br>${escapeHtml(extra)}` : ''}</div>
+      </div>`).join('')}
     </div>
-
-    <div class="card">
-      <div class="card-header">
-        <h3>Today's Schedule (${escapeHtml(todayName)})</h3>
-        <button type="button" class="btn btn-secondary btn-sm quick-nav-btn" data-tab="timetable">Full Timetable</button>
-      </div>
-      ${
-        todaySlots.length
-          ? `<div class="homework-grid">${todaySlots
-              .map(
-                (s) => `
-              <div class="tt-slot-card">
-                <strong>${escapeHtml(s.subject?.name || 'Subject')}</strong>
-                <div style="color:var(--primary);font-weight:600;">${escapeHtml(s.period_time)}</div>
-                <div style="color:var(--muted);font-size:12.5px;">
-                  <div>${escapeHtml(s.group?.name || '')}</div>
-                  ${s.teacher?.name ? `<div>${escapeHtml(s.teacher.name)}</div>` : ''}
-                </div>
-              </div>`
-              )
-              .join('')}</div>`
-          : `<div class="empty-state">No classes scheduled for ${escapeHtml(todayName)}.</div>`
-      }
+    <div class="overview-panels">
+      <section class="card">
+        <div class="card-header"><h3>Progress overview</h3></div>
+        ${progressRings(progress)}
+      </section>
+      ${canViewSchedule ? `<section class="card">
+        <div class="card-header"><h3>Today’s schedule</h3>
+          <button type="button" class="btn quick-nav-btn" data-tab="timetable">Full timetable</button>
+        </div>
+        <div class="schedule-list">${slots.length ? slots.map(s => `
+          <div class="schedule-row">
+            <time>${escapeHtml(s.period_time)}</time>
+            <div><strong>${escapeHtml(s.subject?.name || 'Subject')}</strong>
+              <p>${escapeHtml([s.group?.name, s.teacher?.name].filter(Boolean).join(' · '))}</p>
+            </div>
+          </div>`).join('') : `<div class="schedule-empty">${ICONS.calendar}No classes scheduled for ${weekday}.</div>`}
+        </div>
+      </section>` : ''}
     </div>
+    <section class="card">
+      <div class="card-header"><h3>${admin ? 'Institute activity' : 'My activity'}</h3></div>
+      <dl class="activity-list">${details.map(([label, value]) => `<div><dt>${label}</dt><dd>${escapeHtml(String(value ?? 0))}</dd></div>`).join('')}</dl>
+    </section>
   `;
 
   document.querySelectorAll('.quick-nav-btn').forEach((btn) => {
@@ -1651,6 +1608,14 @@ async function renderTimetableTab() {
     : '';
 
   const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function slotActions(slot) {
+    if (!canManage) return '';
+    return `<div class="tt-slot-actions">
+      ${editButton('timetable', slot, true, timetableChoices)}
+      <button type="button" class="card-text-link del-tt-btn" data-id="${slot.id}">Delete</button>
+    </div>`;
+  }
+
   const gridHtml = `
     <div class="tt-grid">
       ${days
@@ -1670,7 +1635,7 @@ async function renderTimetableTab() {
                       <div>${escapeHtml(s.teacher?.name || 'No teacher')}</div>
                       ${s.room ? `<div>${escapeHtml(s.room)}</div>` : ''}
                     </div>
-                    ${canManage ? `${editButton('timetable', s, true, timetableChoices)}<button type="button" class="card-text-link del-tt-btn" style="margin-top:6px;text-align:left;color:var(--danger-text);" data-id="${s.id}">Delete</button>` : ''}
+                    ${slotActions(s)}
                   </div>`;
                 })
                 .join('')
@@ -1719,7 +1684,7 @@ async function renderTimetableTab() {
                     const matched = slots.filter((s) => s.day_of_week === day && s.period_time === timeKey);
                     if (!matched.length) return '<td></td>';
                     return `
-                      <td>
+                      <td data-day="${escapeHtml(day)}">
                         <div class="tt-matrix-cell">
                           ${matched
                             .map(
@@ -1729,7 +1694,7 @@ async function renderTimetableTab() {
                               <div style="color:var(--primary);font-weight:600;font-size:11.5px;margin-top:2px;">${escapeHtml(s.group?.name || '')}${s.group?.section ? ` (${escapeHtml(s.group.section)})` : ''}</div>
                               ${s.teacher?.name ? `<div style="color:var(--muted);font-size:11.5px;margin-top:2px;">${escapeHtml(s.teacher.name)}</div>` : ''}
                               ${s.room ? `<div style="color:var(--muted);font-size:11.5px;">${escapeHtml(s.room)}</div>` : ''}
-                              ${canManage ? `${editButton('timetable', s, true, timetableChoices)}<button type="button" class="card-text-link del-tt-btn" style="margin-top:4px;font-size:11.5px;color:var(--danger-text);" data-id="${s.id}">Delete</button>` : ''}
+                              ${slotActions(s)}
                             </div>`
                             )
                             .join('')}
@@ -6384,6 +6349,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     mobileMenuBtn?.addEventListener('click', toggleDrawer);
     userAvatarBtn?.addEventListener('click', () => {
       if (window.innerWidth <= 900) toggleDrawer();
+      else navigateToTab('account');
     });
     backdrop.addEventListener('click', () => {
       sidebar.classList.remove('open');
