@@ -87,6 +87,7 @@ function createApp() {
   app.use('/api/assignments', assignmentsRoutes);
   app.use('/api/quizzes', quizzesRoutes);
   app.use('/api/results', resultsRoutes);
+  app.use('/api/manual', require('./routes/manual'));
   app.use('/api/fees', feesRoutes);
   app.use('/api/certificates', certificatesRoutes);
   app.use('/api/documents', documentsRoutes);

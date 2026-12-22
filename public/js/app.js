@@ -348,6 +348,7 @@ function enhanceAllTables(root) {
     const menu = wrap.querySelector('.row-action-menu');
     if (!menu) return;
     const items = Array.from(menu.children).filter((el) => el.classList?.contains('row-action-item'));
+    if (!items.length && wrap.closest('#feeRecordsPane')) wrap.remove();
     if (items.length === 1) {
       const only = items[0];
       only.classList.remove('row-action-item');
@@ -704,6 +705,8 @@ async function renderGroupsTab(subMode = 'groups') {
               <button type="button" class="card-text-link primary row-action-toggle">View</button>
               <div class="row-action-menu">
                 <button type="button" class="row-action-item grp-info-btn" data-id="${g.id}">Info</button>
+                ${manual.share('Please check your class updates.', g.id)}
+                ${canManage && manual.enabled() ? manual.addGroup(g.id) : ''}
                 ${canManage ? editButton('groups', g) : ''}
                 ${canManage && g.teacherAssignments?.length ? `<button type="button" class="row-action-item edit-teachers-btn" data-id="${g.id}">Edit teachers</button>` : ''}
                 ${canManage ? `<button type="button" class="row-action-item danger grp-archive-btn" data-id="${g.id}">Archive</button>` : ''}
@@ -942,6 +945,7 @@ async function renderStudentsTab() {
             <div class="row-action-wrap">
               <button type="button" class="card-text-link primary row-action-toggle">View</button>
               <div class="row-action-menu">
+                ${manual.direct(s, 'Hello ' + s.user?.name + ', please check your portal for updates.')}
                 <button type="button" class="row-action-item stu-info-btn" data-id="${s.id}">Info</button>
                 ${canManage ? `<button type="button" class="row-action-item stu-photo-btn" data-uid="${s.user?.id}" data-name="${escapeHtml(s.user?.name)}">Photo</button>` : ''}
                 ${canManage ? editButton('users', { ...s, ...s.user, id: s.user_id }) : ''}
@@ -1542,6 +1546,7 @@ async function renderTimetableTab() {
                 <div class="row-action-wrap">
                   <button type="button" class="card-text-link primary row-action-toggle">View</button>
                   <div class="row-action-menu">
+                    ${manual.share('Please check your timetable.', s.group_id)}
                     ${editButton('timetable', s, false, timetableChoices)}
                     <button type="button" class="row-action-item danger del-tt-btn" data-id="${s.id}">Delete</button>
                   </div>
@@ -1723,7 +1728,7 @@ async function renderTimetableTab() {
           <button type="button" class="tt-view-btn ${curView === 'table' ? 'active' : ''}" data-tt-view="table">Table View</button>
         </div>
       </div>
-      <div id="ttGridWrap" style="display:${curView === 'grid' ? 'block' : 'none'};">${gridHtml}</div>
+      <div id="ttGridWrap" class="table-wrap" style="display:${curView === 'grid' ? 'block' : 'none'};">${gridHtml}</div>
       <div id="ttMatrixWrap" style="display:${curView === 'matrix' ? 'block' : 'none'};">${matrixHtml}</div>
       <div id="ttTableWrap" style="display:${curView === 'table' ? 'block' : 'none'};">
         <div class="toolbar">
@@ -2326,6 +2331,7 @@ async function renderPtmTab(slotType = 'doubt') {
             <button type="button" class="card-text-link primary row-action-toggle">View</button>
             <div class="row-action-menu">
               <button type="button" class="row-action-item ptm-info-btn" data-id="${s.id}">Info</button>
+              ${manual.share('Please check available meeting times.', s.group_id)}
               ${s.status === 'open' ? editButton('ptm', s) : ''}
               ${s.status === 'booked' ? `<button type="button" class="row-action-item ptm-status-btn" data-id="${s.id}" data-status="completed">Mark Completed</button>` : ''}
               ${s.status === 'open' || s.status === 'booked' ? `<button type="button" class="row-action-item ptm-cancel-btn" data-id="${s.id}">Cancel Slot</button>` : ''}
@@ -2613,6 +2619,7 @@ async function renderSyllabusTab() {
                     ${t.status !== 'in_progress' ? `<button type="button" class="row-action-item syl-status-btn" data-id="${t.id}" data-status="in_progress">In Progress</button>` : ''}
                     ${t.status !== 'completed' ? `<button type="button" class="row-action-item syl-status-btn" data-id="${t.id}" data-status="completed">Mark Completed</button>` : ''}
                     ${t.status !== 'pending' ? `<button type="button" class="row-action-item syl-status-btn" data-id="${t.id}" data-status="pending">Reset</button>` : ''}
+                    ${manual.share('Please review the updated syllabus.', t.group_id)}
                     ${editButton('syllabus', t)}
                     <button type="button" class="row-action-item danger syl-del-btn" data-id="${t.id}">Delete</button>
                   </div>
@@ -3120,6 +3127,7 @@ async function renderAttendanceTab() {
     const groupSel = document.getElementById('attGroupSelect');
     const listWrap = document.getElementById('bulkAttList');
 
+    let attendanceStudents = [];
     async function loadGroupStudents() {
       const gid = groupSel?.value;
       if (!gid) {
@@ -3128,6 +3136,7 @@ async function renderAttendanceTab() {
       }
       const stuRes = await apiList(`/api/users/students?group_id=${gid}&limit=100`);
       const students = stuRes.items || [];
+      attendanceStudents = students;
       if (students.length === 0) {
         listWrap.innerHTML = `<div class="empty-state">No students enrolled in this ${escapeHtml(gLabel.toLowerCase())}.</div>`;
         return;
@@ -3225,7 +3234,8 @@ async function renderAttendanceTab() {
           }),
         });
         showFeedback(res.message);
-        loadActiveTab();
+        await loadActiveTab();
+        manual.absences(entries, dateVal, attendanceStudents);
       } catch (err) {
         showFeedback(err.message, 'error');
       }
@@ -3288,6 +3298,7 @@ async function renderNoticesTab() {
           <div class="row-action-wrap">
             <button type="button" class="card-text-link primary row-action-toggle">View</button>
             <div class="row-action-menu">
+              ${['group','all'].includes(n.target_type) ? manual.share('Notice: ' + n.title, n.target_group_id) : ''}
               ${canDelete || (canCreate && n.author?.id === state.user.id) ? editButton('notices', n) : ''}
               <button type="button" class="row-action-item notice-info-btn" data-id="${n.id}">Info</button>
               ${!n.is_read ? `<button type="button" class="row-action-item mark-read-btn" data-id="${n.id}">Mark Read</button>` : ''}
@@ -3423,6 +3434,7 @@ async function renderAssignmentsTab() {
           <div class="row-action-wrap">
             <button type="button" class="card-text-link primary row-action-toggle">View</button>
             <div class="row-action-menu">
+              ${manual.share('Assignment: ' + a.title + ' · Due ' + a.deadline, a.group_id)}
               ${canManage ? editButton('assignments', a) : ''}
               <button type="button" class="row-action-item assign-info-btn" data-id="${a.id}">Info</button>
               ${
@@ -3621,7 +3633,7 @@ async function renderQuizzesTab() {
         <td>${escapeHtml(q.group?.name || 'N/A')}</td>
         <td>${escapeHtml(q.subject?.name || 'N/A')}</td>
         <td>${q.time_limit_minutes} mins (${(q.questions || []).length} Qs)</td>
-        <td>
+        <td>${manual.share('Quiz: ' + q.title, q.group_id, true)}
           ${
             canManage
               ? (q.editable ? editButton('quizzes', q, true) : '<span class="badge badge-info">Started</span>')
@@ -4002,6 +4014,7 @@ async function renderResultsTab(subMode = 'exams') {
                  <div class="row-action-wrap">
                    <button type="button" class="card-text-link primary row-action-toggle">View</button>
                    <div class="row-action-menu">
+                     ${manual.share('Exam: ' + ex.title + ' · ' + ex.exam_date, ex.group_id)}
                      ${editButton('results/exams', ex)}
                      <button type="button" class="row-action-item enter-marks-btn" data-id="${ex.id}" data-gid="${ex.group_id}">Enter Marks</button>
                      <button type="button" class="row-action-item view-rank-btn" data-gid="${ex.group_id}">Rank List</button>
@@ -4332,6 +4345,7 @@ async function renderFeesTab() {
   ]);
 
   const assignments = assignRes.items || [];
+  await manual.loadFees(assignments);
   const defaulters = defaultersRes.items || [];
   const structures = structRes.items || [];
   const gOpts = (groupsRes.items || []).map((g) => `<option value="${g.id}">${escapeHtml(g.name)} ${g.section ? `(${escapeHtml(g.section)})` : ''}</option>`).join('');
@@ -4356,10 +4370,9 @@ async function renderFeesTab() {
 
   const rows = assignments
     .map((f) => {
-      const pending = Math.max(0, f.net_amount - f.paid_amount);
+      const pending = Math.max(0, Math.round((f.net_amount - f.paid_amount) * 100) / 100);
       const badgeCls = f.status === 'paid' ? 'badge-success' : f.status === 'partial' ? 'badge-warning' : 'badge-danger';
-      const latestPayment = (f.payments || [])[f.payments.length - 1];
-      const receiptId = latestPayment?.receipt?.id;
+      const receipts = f.payments.filter(p => p.receipt).sort((a,b) => b.id - a.id);
       return `
         <tr data-status="${escapeHtml(f.status)}">
           <td><strong>${escapeHtml(f.student?.user?.name || '')}</strong></td>
@@ -4369,12 +4382,14 @@ async function renderFeesTab() {
           <td>${pending}</td>
           <td><span class="badge ${badgeCls}">${escapeHtml(f.status)}</span></td>
           <td>
+            ${manual.waiting(f.id) ? '<span class="badge badge-warning">Under review</span>' : ''}
             <div class="row-action-wrap">
               <button type="button" class="card-text-link primary row-action-toggle">View</button>
               <div class="row-action-menu">
-                ${canManage && !f.paid_amount && !f.payments.length ? editButton('fees/assignments', f) : ''}
-                ${canManage && pending > 0 ? `<button type="button" class="row-action-item record-pay-btn" data-id="${f.id}" data-pending="${pending}">Pay</button>` : ''}
-                ${receiptId ? `<a class="row-action-item" style="display:block;" href="/api/fees/receipts/${receiptId}/pdf" target="_blank">Receipt PDF</a>` : ''}
+                ${manual.waiting(f.id) ? '' : manual.feeAction(f, pending)}
+                ${canManage && !manual.waiting(f.id) && !f.paid_amount && !f.payments.length ? editButton('fees/assignments', f) : ''}
+                ${canManage && !manual.waiting(f.id) && pending > 0 ? `<button type="button" class="row-action-item record-pay-btn" data-id="${f.id}" data-pending="${pending}">Pay</button>` : ''}
+                ${receipts.map(p => `<a class="row-action-item" style="display:block;" href="/api/fees/receipts/${p.receipt.id}/pdf" target="_blank">Receipt PDF${receipts.length > 1 ? ' · ₹' + escapeHtml(p.amount) : ''}</a>`).join('')}
               </div>
             </div>
           </td>
@@ -4384,7 +4399,7 @@ async function renderFeesTab() {
 
   const defaulterRows = defaulters
     .map((d) => {
-      const pending = Math.max(0, (d.net_amount || 0) - (d.paid_amount || 0));
+      const pending = Number(d.pending_amount);
       return `
         <tr>
           <td><strong>${escapeHtml(d.student?.user?.name || 'N/A')}</strong></td>
@@ -4393,7 +4408,7 @@ async function renderFeesTab() {
           <td>${d.paid_amount ?? 0}</td>
           <td><span class="badge badge-danger">${pending}</span></td>
           <td>${d.due_date ? escapeHtml(String(d.due_date).slice(0, 10)) : 'N/A'}</td>
-          <td><button type="button" class="card-text-link primary record-pay-btn" data-id="${d.id}" data-pending="${pending}">Pay</button></td>
+          <td>${manual.waiting(d.id) ? 'Under review' : `<button type="button" class="card-text-link primary record-pay-btn" data-id="${d.id}" data-pending="${pending}">Pay</button> ${manual.feeAction(d, pending, true)}`}</td>
         </tr>`;
     })
     .join('');
@@ -4412,6 +4427,7 @@ async function renderFeesTab() {
     )
     .join('');
 
+  if (!manual.hasHistory() && state.feeSubTab === 'upi') state.feeSubTab = 'records';
   const subTab = canManage ? state.feeSubTab || 'records' : 'records';
   const salaries = salaryRes.items || [];
   const salTeachers = tchSalListRes.items || [];
@@ -4444,6 +4460,7 @@ async function renderFeesTab() {
     ? `
       <div class="sub-tabs">
         <button type="button" class="sub-tab-btn ${subTab === 'records' ? 'active' : ''}" data-fee-tab="records">Fee Records (${assignments.length})</button>
+        ${manual.hasHistory() ? `<button type="button" class="sub-tab-btn ${subTab === 'upi' ? 'active' : ''}" data-fee-tab="upi">Payment verification (${manual.count()})</button>` : ''}
         <button type="button" class="sub-tab-btn ${subTab === 'assign' ? 'active' : ''}" data-fee-tab="assign">Assign Fee</button>
         <button type="button" class="sub-tab-btn ${subTab === 'structures' ? 'active' : ''}" data-fee-tab="structures">Fee Structures (${structures.length})</button>
         <button type="button" class="sub-tab-btn ${subTab === 'defaulters' ? 'active' : ''}" data-fee-tab="defaulters">Defaulters (${defaulters.length})</button>
@@ -4504,6 +4521,7 @@ async function renderFeesTab() {
            </div>`
         : ''
     }
+    ${manual.history(subTab)}
     <div id="feeRecordsPane" class="card" style="display:${subTab === 'records' ? 'block' : 'none'};">
       <div class="card-header"><h3>Fee Records</h3></div>
       <div class="toolbar">
@@ -4585,6 +4603,8 @@ async function renderFeesTab() {
       const pStr = document.getElementById('feeStructuresPane');
       const pDef = document.getElementById('feeDefaultersPane');
       const pSal = document.getElementById('feeSalaryPane');
+      const history = document.getElementById('upiHistory');
+      if (history) history.style.display = state.feeSubTab === 'upi' ? 'block' : 'none';
       if (pRec) pRec.style.display = state.feeSubTab === 'records' ? 'block' : 'none';
       if (pAsg) pAsg.style.display = state.feeSubTab === 'assign' ? 'block' : 'none';
       if (pStr) pStr.style.display = state.feeSubTab === 'structures' ? 'block' : 'none';
@@ -4731,7 +4751,7 @@ async function renderFeesTab() {
       btn.addEventListener('click', () => {
         const html = `
           <form id="payFeeForm" class="form-grid">
-            <div class="form-group"><label>Amount (Max ${btn.dataset.pending})</label><input name="amount" type="number" class="form-control" max="${btn.dataset.pending}" min="1" value="${btn.dataset.pending}" required /></div>
+            <div class="form-group"><label>Amount (Max ${btn.dataset.pending})</label><input name="amount" type="number" class="form-control" max="${btn.dataset.pending}" min="0.01" step="0.01" value="${btn.dataset.pending}" required /></div>
             <div class="form-group">
               <label>Method</label>
               <select name="method" class="form-control">
@@ -4741,7 +4761,7 @@ async function renderFeesTab() {
                 <option value="online">Online</option>
               </select>
             </div>
-            <div class="form-group"><label>Reference No (optional)</label><input name="reference_no" class="form-control" placeholder="e.g. TXN123456" /></div>
+            <div class="form-group"><label>Reference No (required for UPI)</label><input name="reference_no" class="form-control" placeholder="e.g. TXN123456" /></div>
             <div class="form-group" style="grid-column:1 / -1;">
               <div class="modal-actions">
                 <button type="button" id="cancelPayBtn" class="btn btn-accent">Cancel</button>
@@ -4751,6 +4771,11 @@ async function renderFeesTab() {
           </form>
         `;
         openModal('Record Fee Payment', html);
+        const fields = document.getElementById('payFeeForm').elements;
+        fields.method.addEventListener('change', () => {
+          fields.reference_no.required = fields.method.value === 'upi';
+          fields.reference_no.pattern = fields.method.value === 'upi' ? '[A-Za-z0-9]{8,35}' : '.*';
+        });
         const paymentKey = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');
         document.getElementById('cancelPayBtn')?.addEventListener('click', closeModal);
         document.getElementById('payFeeForm')?.addEventListener('submit', async (e) => {
@@ -5611,6 +5636,7 @@ async function renderDocumentsTab() {
             <button type="button" class="card-text-link primary row-action-toggle">View</button>
             <div class="row-action-menu">
               <a class="row-action-item" style="display:block;" href="${escapeHtml(d.file_path)}" target="_blank">Download</a>
+              ${manual.share('Study material: ' + d.title, d.group_id)}
               ${canManage && (hasPerm('users:manage') || d.uploaded_by === state.user.id) ? editButton('documents', d) : ''}
               ${canManage && (hasPerm('users:manage') || d.uploaded_by === state.user.id) ? `<button type="button" class="row-action-item danger del-sdoc-btn" data-id="${d.id}">Delete</button>` : ''}
             </div>
@@ -6194,6 +6220,7 @@ function prependSubTabs(tabs, activeId, stateKey) {
 
 async function loadActiveTab() {
   recordEditors.clear();
+  manual.start();
   try {
     if (state.activeTab === 'overview') {
       await renderOverview();
@@ -6217,8 +6244,10 @@ async function loadActiveTab() {
       }
       if (hasPerm('timetable:read')) subTabs.push({ id: 'timetable', label: 'Timetable' });
       if (hasPerm('syllabus:read')) subTabs.push({ id: 'syllabus', label: 'Syllabus' });
+      if (hasPerm('groups:read') && manual.enabled()) subTabs.push({ id: 'whatsapp', label: 'WhatsApp groups' });
       const activeSub = subTabs.some((t) => t.id === state.academicsSubTab) ? state.academicsSubTab : subTabs[0]?.id;
-      if (activeSub === 'subjects') await renderGroupsTab('subjects');
+      if (activeSub === 'whatsapp') { setHeader('WhatsApp groups', 'Class and parent chats'); await manual.refresh(); manual.groupPage(); }
+      else if (activeSub === 'subjects') await renderGroupsTab('subjects');
       else if (activeSub === 'timetable') await renderTimetableTab();
       else if (activeSub === 'syllabus') await renderSyllabusTab();
       else await renderGroupsTab('groups');
@@ -6276,12 +6305,15 @@ async function loadActiveTab() {
     } else if (state.activeTab === 'account' || state.activeTab === 'settings') {
       const subTabs = [{ id: 'account', label: 'My Account' }];
       if (hasPerm('settings:write')) subTabs.push({ id: 'settings', label: 'Institute Settings' });
+      if (hasPerm('settings:write')) subTabs.push({ id: 'integrations', label: 'Integrations' });
       const activeSub = subTabs.some((t) => t.id === state.accountSubTab) ? state.accountSubTab : subTabs[0]?.id;
-      if (activeSub === 'settings') await renderSettings();
+      if (activeSub === 'integrations') { setHeader('Integrations', 'WhatsApp and manual UPI payments'); await manual.refresh(); manual.settings(); }
+      else if (activeSub === 'settings') await renderSettings();
       else await renderAccount();
       prependSubTabs(subTabs, activeSub, 'accountSubTab');
     }
     const container = document.getElementById('viewContainer');
+    manual.extras();
     enhanceSelects(container);
     enhanceFileInputs(container);
     enhancePasswordInputs(container);
@@ -6297,6 +6329,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const data = await apiRequest('/api/auth/me');
     state.user = data.user;
     state.config = data.config;
+    await manual.refresh().catch(() => showFeedback('Manual integrations unavailable', 'error'));
 
     applyBranding();
     document.getElementById('userName').textContent = state.user.name;

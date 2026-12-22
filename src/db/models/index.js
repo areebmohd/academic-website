@@ -1,6 +1,12 @@
 const { DataTypes } = require('sequelize');
 const { sequelize } = require('../sequelize');
 
+const { tables } = require('../migrations/017_manual');
+const defineManual = (name, tableName) => sequelize.define(name, tables[tableName], { tableName, timestamps: false });
+const Integration = defineManual('Integration', 'integration_settings');
+const WhatsAppGroup = defineManual('WhatsAppGroup', 'whatsapp_groups');
+const UpiClaim = defineManual('UpiClaim', 'upi_claims');
+
 const Setting = sequelize.define(
   'Setting',
   {
@@ -376,6 +382,7 @@ const Payment = sequelize.define(
   'Payment',
   {
     id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
+    upi_reference: DataTypes.STRING,
     request_key: { type: DataTypes.STRING(80), allowNull: true },
     fee_assignment_id: { type: DataTypes.INTEGER, allowNull: false },
     student_id: { type: DataTypes.INTEGER, allowNull: false },
@@ -657,6 +664,7 @@ TeacherSalary.belongsTo(User, { foreignKey: 'teacher_id', as: 'teacher' });
 TeacherSalary.belongsTo(User, { foreignKey: 'created_by', as: 'creator' });
 
 module.exports = {
+  Integration, WhatsAppGroup, UpiClaim,
   sequelize,
   Setting,
   User,

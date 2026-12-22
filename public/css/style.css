@@ -56,10 +56,6 @@
   border-radius: 999px;
 }
 
-*::-webkit-scrollbar-thumb:hover {
-  background: #9ca3af;
-}
-
 a {
   text-decoration: none;
   color: var(--primary);
@@ -722,11 +718,12 @@ select:-webkit-autofill {
   border-right: none;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 transparent;
+  --sidebar-thumb: rgb(226 232 240 / 12%);
+  scrollbar-color: var(--sidebar-thumb) transparent;
 }
 
 .sidebar::-webkit-scrollbar {
-  width: 4px;
+  width: 6px;
 }
 
 .sidebar::-webkit-scrollbar-track {
@@ -734,12 +731,8 @@ select:-webkit-autofill {
 }
 
 .sidebar::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--sidebar-thumb);
   border-radius: 999px;
-}
-
-.sidebar::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
 }
 
 .sidebar-brand {
@@ -1166,7 +1159,7 @@ th, td {
   white-space: nowrap;
 }
 
-th {
+th, .tt-day-heading {
   font-size: 12px;
   font-weight: 500;
   color: var(--muted);
@@ -1283,6 +1276,7 @@ tbody tr:last-child td {
 /* ==================== MODERN FILE UPLOAD ==================== */
 .form-group label.custom-file,
 .custom-file {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1307,8 +1301,16 @@ tbody tr:last-child td {
   background: var(--primary-soft);
 }
 
-.custom-file-input {
+.custom-file:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.custom-file input.custom-file-input {
   position: absolute;
+  inset: 0 auto auto 0;
+  padding: 0;
+  border: 0;
   width: 1px;
   height: 1px;
   opacity: 0;
@@ -1657,26 +1659,36 @@ tbody tr:last-child td {
   box-shadow: 0 3px 10px rgba(49, 92, 237, 0.2);
 }
 
+#ttGridWrap { container-type: inline-size; }
 .tt-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 0;
+}
+
+/* Keep the six weekdays in balanced rows as sidebar space changes. */
+@container (min-width: 734px) {
+  .tt-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (min-width: 1510px) {
+  .tt-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 
 .tt-day-group {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
   min-width: 0;
 }
 
 .tt-day-heading {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
-  padding: 0 4px;
+  padding: 12px 16px;
   margin: 0;
 }
+@media (min-width: 901px) {
+  .tt-day-heading, .tt-grid .tt-slot-card { padding-inline: 22px; }
+}
+.tt-grid .tt-slot-subj { overflow-wrap: anywhere; }
 
 .tt-day-col {
   background: #ffffff;
@@ -1703,10 +1715,6 @@ tbody tr:last-child td {
 .tt-slot-card:last-child,
 .homework-grid .tt-slot-card {
   border-bottom: none;
-}
-
-.tt-day-col .tt-slot-card:last-child {
-  padding-bottom: 2px;
 }
 
 .homework-grid .tt-slot-card {
@@ -2560,8 +2568,7 @@ tbody tr:last-child td {
     gap: 10px;
   }
   .form-grid,
-  .homework-grid,
-  .tt-grid {
+  .homework-grid {
     grid-template-columns: 1fr;
     gap: 10px;
   }
@@ -3543,7 +3550,20 @@ select:-webkit-autofill {
 
 /* Academic portal */
 .main-area { background: var(--bg); }
-.sidebar { background: linear-gradient(165deg, #284cad, var(--sidebar) 48%, #202e73); scrollbar-color: #36527b transparent; }
+.sidebar { background: linear-gradient(165deg, #284cad, var(--sidebar) 48%, #202e73); }
+@media (min-width: 901px) {
+  .sidebar .nav-list { scrollbar-color: var(--sidebar-thumb) transparent; }
+
+  /* Native thin scrollbars in Chromium tint the thumb on hover.
+     Use the fixed-color pseudo-elements defined above on desktop. */
+  @supports selector(::-webkit-scrollbar) {
+    html, body, .sidebar, .sidebar .nav-list {
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+    }
+    .sidebar .nav-list::-webkit-scrollbar-thumb { background: var(--sidebar-thumb); }
+  }
+}
 .sidebar-brand .brand-badge { background: #fff; color: #244fba; width: 42px; height: 42px; }
 .brand-text { overflow-wrap: anywhere; }
 .brand-text strong { color: white; font-size: 17px; }
@@ -3564,7 +3584,7 @@ select:-webkit-autofill {
 .content { margin-inline: auto; max-width: 1480px; }
 .card, .stat-card { border: 1px solid #e2e9f3; box-shadow: 0 3px 9px #112b5505; }
 .card-header h3 { letter-spacing: -.025em; }
-th { background: #edf2ff; color: #334d85; font-weight: 650; }
+th, .tt-day-heading { background: #edf2ff; color: #334d85; font-weight: 650; }
 tbody tr:hover { background: #f7faff; }
 .btn-secondary { background: #304ea0; }
 .btn-primary:hover { background: var(--primary-hover); }
@@ -3695,7 +3715,8 @@ button:focus-visible, a:focus-visible { outline: 3px solid #77a7ff; outline-offs
   *::-webkit-scrollbar { display: none; }
   .schedule-list { max-height: none; overflow: visible; }
   .tt-view-switch { flex-wrap: wrap; }
-  .tt-view-btn { padding-inline: 9px; }
+  .tt-view-btn { padding-inline: 9px; min-height: 34px; }
+  .tt-grid .tt-slot-actions .card-text-link { min-height: 34px; min-width: 36px; text-align: left; }
   #ttMatrixWrap .table-wrap { overflow: visible; }
   .tt-matrix-table, .tt-matrix-table tbody, .tt-matrix-table tr { display: block; width: 100%; }
   .tt-matrix-table thead, #ttMatrixWrap .tt-matrix-table td:not(:first-child):not([data-day]) { display: none; }
@@ -3730,3 +3751,55 @@ button:focus-visible, a:focus-visible { outline: 3px solid #77a7ff; outline-offs
   .cal-cell .cal-more-mobile { display: block; }
   .cal-cell .cal-pill { text-overflow: ellipsis; padding-inline: 2px; }
 }
+
+@media (max-width: 360px) {
+  .tt-view-switch { width: 100%; gap: 2px; }
+  .tt-view-btn { flex: 1 1 auto; padding-inline: 4px; font-size: 11.5px; }
+}
+
+/* Manual communications and fee verification */
+.manual-stack { display: grid; gap: 16px; min-width: 0; overflow-wrap: anywhere; }
+.manual-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit,minmax(min(230px,100%),1fr)); }
+.manual-stack label { display: grid; gap: 7px; min-width: 0; font-weight: 600; font-size: 14px; }
+.manual-phone { display: grid; gap: 7px; min-width: 0; }
+.manual-phone-row { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 8px; max-width: 326px; }
+.manual-prefix { position: relative; }
+.manual-prefix span { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.manual-prefix .form-control { padding-left: 27px; }
+.manual-phone-row input { min-width: 0; }
+.manual-stack label.manual-check, .manual-line { display: flex; align-items: center; gap: 12px; }
+.manual-check input { width: 17px; height: 17px; flex-shrink: 0; accent-color: var(--primary); }
+.manual-line { flex-wrap: wrap; justify-content: space-between; }
+.manual-line > div:first-child { flex: 1 1 180px; }
+.manual-qr { text-align: center; }
+.manual-qr img { display: block; margin: auto; width: min(220px,100%); }
+.manual-proof { display: block; width: 100%; max-height: 32vh; object-fit: contain; }
+.manual-stack summary { color: var(--primary); font-size: 14px; cursor: pointer; font-weight: 600; }
+.manual-stack details[open] .manual-proof { max-height: none; margin-top: 10px; }
+.manual-stack .muted { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.manual-stack label.custom-file { display: flex; min-width: 0; }
+.manual-stack .custom-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.manual-stack .custom-file-btn { flex-shrink: 0; }
+.manual-stack .manual-group { padding: 14px; background: #f5f8ff; border-radius: 12px; }
+.manual-group-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.manual-group-actions button:first-child { color: #06765d; }
+.manual-group-actions .danger { color: #be123c; }
+#manualSettings h3:not(:first-child) { margin-top: 8px; }
+#manualSettings .manual-check input { accent-color: #315bea; }
+#manualSettings .manual-check input[name="whatsapp"] { accent-color: #078368; }
+#manualForm:has(#waHelp) .btn-primary { background: #07795e; border-color: #07795e; box-shadow: 0 3px 9px #07795e26; }
+#manualForm:has(#waHelp) .btn-primary:hover { background: #05644e; }
+#upiHistory .badge { text-transform: capitalize; }
+@media (max-width: 720px) {
+  .manual-group > div:first-child { flex-basis: 100%; }
+  .manual-group-actions { gap: 8px 14px; }
+  .manual-group-actions > * { min-height: 32px; display: inline-flex; align-items: center; }
+  #manualForm { gap: 12px; }
+  #manualForm .manual-qr img { width: clamp(150px, 24vh, 200px); }
+  #manualForm .manual-line { gap: 9px; }
+  #manualForm .manual-line .btn { flex-grow: 1; }
+  #manualForm label { font-size: 13px; }
+}
+.manual-error { color: #be123c; font-size: 14px; }
+.manual-error:empty { display: none; }
+#upiHistory td { overflow-wrap: anywhere; }

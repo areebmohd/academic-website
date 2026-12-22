@@ -3,7 +3,7 @@ const { today } = require('../utils/date');
 const express = require('express');
 const { Op } = require('sequelize');
 const { z } = require('zod');
-const { sequelize, FeeStructure, FeeAssignment, Payment, Receipt, Student, Enrollment, Group, User } = require('../db/models');
+const { sequelize, FeeStructure, FeeAssignment, Payment, Receipt, Student, Enrollment, Group, User, UpiClaim, Integration } = require('../db/models');
 const { requireAuth, requirePermission, requireFeature } = require('../middleware/auth');
 const { validateBody } = require('../middleware/validate');
 const { hasPermission } = require('../auth/permissions');
@@ -50,6 +50,8 @@ const paymentSchema = z.object({
   amount: money.positive(),
   method: z.enum(['cash', 'upi', 'bank_transfer', 'online']).default('cash'),
   reference_no: z.string().trim().max(100).optional().nullable(),
+}).refine(data => data.method !== 'upi' || Boolean(data.reference_no), {
+  message: 'UPI payments require a transaction reference', path: ['reference_no'],
 });
 
 router.get('/structures', requireAuth, requirePermission('fees:manage'), async (req, res, next) => {
@@ -96,7 +98,7 @@ router.get('/assignments', requireAuth, async (req, res, next) => {
     const { rows, count } = await FeeAssignment.findAndCountAll({
       where,
       include: [
-        { model: Student, as: 'student', include: [{ model: User, as: 'user', attributes: ['id', 'name', 'email'] }] },
+        { model: Student, as: 'student', include: [{ model: User, as: 'user', attributes: ['id', 'name', 'email', 'phone'] }] },
         { model: Payment, as: 'payments', include: [{ model: Receipt, as: 'receipt' }] },
       ],
       order: [['id', 'DESC']],
@@ -146,46 +148,73 @@ router.post('/assignments', requireAuth, requirePermission('fees:manage'), valid
   }
 });
 
+const pendingClaim = (fee_assignment_id, transaction) => UpiClaim.count({
+  where: { fee_assignment_id, status: 'pending' }, transaction,
+});
+
+async function checkReference(reference, transaction) {
+  const exists = await Payment.count({ transaction, where: { method: 'upi', [Op.or]: [
+    { upi_reference: reference },
+    sequelize.where(sequelize.fn('upper', sequelize.fn('trim', sequelize.col('reference_no'))), reference),
+  ] } });
+  checkEdit(!exists, 'This UPI reference has already been recorded');
+}
+
+async function recordPayment(assignment, data, userId, t) {
+  const reference = data.method === 'upi' && data.reference_no ? data.reference_no.trim().toUpperCase() : null;
+  if (reference) {
+    await checkReference(reference, t);
+    if (!data.claimId) checkEdit(!await UpiClaim.count({ where: { reference, status: 'pending' }, transaction: t }),
+      'This reference is awaiting verification');
+  }
+  if (data.request_key && await Payment.count({ where: { request_key: data.request_key }, transaction: t })) {
+    throw Object.assign(new Error('Payment already recorded'), { status: 409, code: 'DUPLICATE_PAYMENT' });
+  }
+  const { pending } = computeFeeTotals(assignment.total_amount, assignment.discount_amount, assignment.paid_amount);
+  if (data.amount > pending) throw Object.assign(new Error('Payment exceeds remaining balance (' + pending + ')'), {
+    status: 400, code: 'OVERPAYMENT',
+  });
+  const createdPayment = await Payment.create(
+    {
+      request_key: data.request_key || null,
+      fee_assignment_id: assignment.id,
+      student_id: assignment.student_id,
+      amount: data.amount,
+      method: data.method,
+      reference_no: data.reference_no || null,
+      upi_reference: reference || null,
+      recorded_by: userId,
+    },
+    { transaction: t }
+  );
+
+  const nextPaid = Number(assignment.paid_amount) + data.amount;
+  const totals = computeFeeTotals(assignment.total_amount, assignment.discount_amount, nextPaid);
+  await assignment.update({ paid_amount: totals.paid, status: totals.status }, { transaction: t });
+
+  const receiptNo = `RCPT-${Date.now()}-${createdPayment.id}`;
+  const createdReceipt = await Receipt.create(
+    {
+      payment_id: createdPayment.id,
+      receipt_number: receiptNo,
+    },
+    { transaction: t }
+  );
+  return { createdPayment, createdReceipt };
+}
+
 router.post('/payments', requireAuth, requirePermission('fees:manage'), validateBody(paymentSchema), async (req, res, next) => {
   try {
     const data = req.validatedBody;
     let createdPayment;
     let createdReceipt;
     await sequelize.transaction({ type: 'IMMEDIATE' }, async (t) => {
+      // Use the same lock order as student submissions, even for different fees.
+      if (data.method === 'upi') await Integration.findByPk(1, { transaction: t, lock: true });
       const assignment = await FeeAssignment.findByPk(data.fee_assignment_id, { transaction: t, lock: t.LOCK.UPDATE });
       if (!assignment) throw Object.assign(new Error('Fee assignment not found'), { status: 404, code: 'NOT_FOUND' });
-      if (data.request_key && await Payment.count({ where: { request_key: data.request_key }, transaction: t })) {
-        throw Object.assign(new Error('Payment already recorded'), { status: 409, code: 'DUPLICATE_PAYMENT' });
-      }
-      const { pending } = computeFeeTotals(assignment.total_amount, assignment.discount_amount, assignment.paid_amount);
-      if (data.amount > pending) throw Object.assign(new Error('Payment exceeds remaining balance (' + pending + ')'), {
-        status: 400, code: 'OVERPAYMENT',
-      });
-      createdPayment = await Payment.create(
-        {
-          request_key: data.request_key || null,
-          fee_assignment_id: assignment.id,
-          student_id: assignment.student_id,
-          amount: data.amount,
-          method: data.method,
-          reference_no: data.reference_no || null,
-          recorded_by: req.authUser.id,
-        },
-        { transaction: t }
-      );
-
-      const nextPaid = Number(assignment.paid_amount) + data.amount;
-      const totals = computeFeeTotals(assignment.total_amount, assignment.discount_amount, nextPaid);
-      await assignment.update({ paid_amount: totals.paid, status: totals.status }, { transaction: t });
-
-      const receiptNo = `RCPT-${Date.now()}-${createdPayment.id}`;
-      createdReceipt = await Receipt.create(
-        {
-          payment_id: createdPayment.id,
-          receipt_number: receiptNo,
-        },
-        { transaction: t }
-      );
+      checkEdit(!await pendingClaim(assignment.id, t), 'Review the pending UPI payment first');
+      ({ createdPayment, createdReceipt } = await recordPayment(assignment, data, req.authUser.id, t));
     });
 
     await logActivity({
@@ -299,6 +328,7 @@ registerEdit(router, '/assignments/:id', FeeAssignment, z.object({
 }), {
   permission: 'fees:manage',
   async prepare(row, fields, transaction) {
+    checkEdit(!await pendingClaim(row.id, transaction), 'Review the pending UPI payment first');
     checkEdit(!row.paid_amount && !await Payment.count({ where: { fee_assignment_id: row.id }, transaction }),
       'Fees with recorded payments are locked');
     checkEdit(fields.discount_amount <= fields.total_amount, 'Discount cannot exceed the total');
@@ -308,4 +338,5 @@ registerEdit(router, '/assignments/:id', FeeAssignment, z.object({
   },
 });
 
+router.use('/upi', require('./upi')({ recordPayment, checkReference }));
 module.exports = router;
