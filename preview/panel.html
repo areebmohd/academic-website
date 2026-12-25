@@ -4,7 +4,7 @@
         <h2 id="message">Connecting&hellip;</h2>
         <p id="hint">Checking portal availability.</p>
       </div>
-      <a id="openPortal" href="PORTAL_ORIGIN/">Open sign-in directly</a>
+      <a id="openPortal" href="/signin.html">Open sign-in directly</a>
     </div>
   </section>
   <style>
@@ -30,7 +30,7 @@
         window.location.replace(link.href);
       }
 
-      // Navigation works even if the browser blocks cross-site probes.
+      // Keep the local sign-in page accessible even if readiness checks stall.
       setTimeout(openPortal, 20000);
       setTimeout(() => {
         if (opening) return;
@@ -38,14 +38,18 @@
         hint.textContent = 'Sign-in will open automatically. This can take about a minute.';
       }, 900);
 
-      // The portal serves this image only after the demo database is ready.
-      // Unlike a JSON fetch, loading it requires no cross-origin read access.
-      function probe() {
+      async function probe() {
         if (opening) return;
-        const image = new Image();
-        image.onload = openPortal;
-        image.onerror = () => setTimeout(probe, 2500);
-        image.src = link.href + 'images/campus.svg?startup=' + Date.now();
+        try {
+          const response = await fetch('/healthz', { cache: 'no-store' });
+          if (response.ok && (await response.json()).ready === true) {
+            openPortal();
+            return;
+          }
+        } catch {
+          // The backend may still be waking up.
+        }
+        if (!opening) setTimeout(probe, 2500);
       }
       probe();
     })();

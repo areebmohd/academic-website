@@ -17,7 +17,7 @@ async function start() {
     DB_STORAGE: path.join(dir, 'portal.sqlite'), CONFIG_PATH: path.join(dir, 'config.json'),
     UPLOAD_DIR: path.join(dir, 'uploads'), SMTP_HOST: '', LOG_LEVEL: 'warn',
   });
-  if (process.env.RENDER_EXTERNAL_URL) process.env.BASE_URL = process.env.RENDER_EXTERNAL_URL;
+  if (process.env.RENDER_EXTERNAL_URL) process.env.BASE_URL = 'https://demo-academic-portal.onrender.com';
   const { seedPreset } = require('./db/seed');
   const { createApp } = require('./app');
   await seedPreset('tuition', passwords);
@@ -26,6 +26,7 @@ async function start() {
     res.set('Access-Control-Allow-Origin', '*').set('Cache-Control', 'no-store').json({ ready: true });
   });
   app.use((req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
     res.set('X-Robots-Tag', 'noindex, nofollow');
     next();
   });
