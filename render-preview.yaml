@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: academic-portal-preview
+    runtime: static
+    branch: client-demo
+    buildCommand: node preview/build.js
+    staticPublishPath: ./preview/dist
+    autoDeployTrigger: "off"
+    envVars:
+      - key: PORTAL_URL
+        sync: false

@@ -22,7 +22,9 @@ async function start() {
   const { createApp } = require('./app');
   await seedPreset('college', passwords);
   const app = express();
-  app.get('/healthz', (_, res) => res.sendStatus(200));
+  app.get('/healthz', (_, res) => {
+    res.set('Access-Control-Allow-Origin', '*').set('Cache-Control', 'no-store').json({ ready: true });
+  });
   app.use((req, res, next) => {
     res.set('X-Robots-Tag', 'noindex, nofollow');
     next();

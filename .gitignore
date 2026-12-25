@@ -8,3 +8,4 @@ institute.config.json
 coverage/
 backups/
 db/*.sqlite-*
+preview/dist/

@@ -1,7 +1,7 @@
 require('dotenv').config();
 const bcrypt = require('bcryptjs');
 const {
-  sequelize,
+  sequelize, Integration, UpiClaim,
   Setting,
   User,
   Role,
@@ -102,7 +102,7 @@ const PRESET_SAMPLES = {
     ],
     feeTitle: 'Semester 4 Tuition Fee',
     feeTitle2: 'Examination & Library Fee',
-    examTitle: 'End-Semester Examination',
+    examTitle: 'Internal Assessment',
     examTitle2: 'Mid-Semester Test',
     examTitle3: 'Lab Practical Evaluation',
     certCourse: 'B.Tech Computer Science Module',
@@ -120,6 +120,16 @@ const STUDENT_NAMES = [
   'Sanya Malhotra',
   'Vikram Joshi',
   'Diya Iyer',
+  'Aditi Rao', 'Kunal Mehta', 'Zoya Khan', 'Ishaan Bose', 'Maya Das',
+  'Riya Kapoor', 'Aditya Jain', 'Vihaan Sen', 'Mehul Shah', 'Ananya Roy',
+  'Lakshya Singh', 'Nisha Reddy', 'Farah Ali', 'Tarun Bhat', 'Sneha Menon',
+  'Dev Mishra', 'Ritu Bansal', 'Sahil Ahmed', 'Anika Paul', 'Manav Patil',
+  'Isha Naik', 'Nikhil Sethi', 'Rhea Dutta', 'Pooja Yadav', 'Aarav Kumar',
+  'Kavya Arora', 'Vivek Rao', 'Mira Pillai', 'Aryan Khanna', 'Simran Kaur',
+  'Ankit Desai', 'Shreya Sinha', 'Ayaan Malik', 'Krisha Shah', 'Varun Lal',
+  'Alia Mirza', 'Dhruv Saxena', 'Jiya Gupta', 'Rohan Kulkarni', 'Tanvi Joshi',
+  'Samar Anand', 'Anjali Dubey', 'Fatima Sheikh', 'Rahul Rane', 'Naina Gill',
+  'Tara Nair', 'Mohit Sharma', 'Arnav Vyas', 'Sana Hussain', 'Himani Rana',
 ];
 
 async function seedPreset(type = 'school', passwords) {
@@ -196,7 +206,7 @@ async function seedPreset(type = 'school', passwords) {
     );
     await UserRole.create({ user_id: teacher1.id, role_id: teacherRole.id }, { transaction: t });
     await UserRole.create({ user_id: teacher2.id, role_id: teacherRole.id }, { transaction: t });
-    await UserRole.create({ user_id: teacher2.id, role_id: adminRole.id }, { transaction: t });
+
     await UserRole.create({ user_id: teacher3.id, role_id: teacherRole.id }, { transaction: t });
     await UserRole.create({ user_id: teacher4.id, role_id: teacherRole.id }, { transaction: t });
 
@@ -245,34 +255,62 @@ async function seedPreset(type = 'school', passwords) {
       { group_id: groups[1].id, subject_id: subjects[2].id, teacher_id: teacher2.id, day_of_week: 'Friday', period_time: '04:00 PM - 04:50 PM', room: 'Room 204' },
       { group_id: groups[2].id, subject_id: subjects[3].id, teacher_id: teacher4.id, day_of_week: 'Saturday', period_time: '10:00 AM - 11:00 AM', room: 'Room 301' },
     ];
+    for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']) {
+      for (const [index, subject, teacher, time, room] of [
+        [0, 0, teacher1, '01:00 PM - 01:50 PM', 'Room 101'],
+        [1, 2, teacher2, '02:00 PM - 02:50 PM', 'Room 204'],
+        [2, 3, teacher4, '09:00 AM - 09:50 AM', 'Room 301'],
+      ]) {
+        timetableSeed.push({ group_id: groups[index].id, subject_id: subjects[subject].id,
+          teacher_id: teacher.id, day_of_week: day, period_time: time, room });
+      }
+    }
     await TimetableSlot.bulkCreate(timetableSeed, { transaction: t });
 
+    const now = Date.now();
+    const dayAt = offset => new Date(now + offset * 86400000 + 19800000).toISOString().slice(0, 10);
+    const feeStruct3 = await FeeStructure.create({
+      group_id: groups[2].id, title: 'Laboratory and library fee', period: 'term',
+      amount: 4500, due_date: dayAt(14),
+    }, { transaction: t });
+    await Integration.create({ id: 1, options: {
+      whatsapp: true, prefix: '91', phone: '', upi: true, partial: true,
+      vpa: 'metrocollege@example', payee: sample.name,
+    } }, { transaction: t });
     // Fee Structures
     const feeStruct = await FeeStructure.create(
-      { group_id: groups[0].id, title: sample.feeTitle, period: 'session', amount: 12000, due_date: '2026-12-31' },
+      { group_id: groups[0].id, title: sample.feeTitle, period: 'session', amount: 12000, due_date: dayAt(14) },
       { transaction: t }
     );
     const feeStruct2 = await FeeStructure.create(
-      { group_id: groups[1].id, title: sample.feeTitle2, period: 'term', amount: 8500, due_date: '2026-12-31' },
+      { group_id: groups[1].id, title: sample.feeTitle2, period: 'term', amount: 8500, due_date: dayAt(14) },
       { transaction: t }
     );
 
     // Exams
     const exam1 = await Exam.create(
-      { group_id: groups[0].id, subject_id: subjects[0].id, title: sample.examTitle, exam_type: 'midterm', exam_date: '2026-12-01', max_marks: 100, created_by: adminUser.id },
+      { group_id: groups[0].id, subject_id: subjects[0].id, title: sample.examTitle, exam_type: 'midterm', exam_date: dayAt(-20), max_marks: 100, created_by: adminUser.id },
       { transaction: t }
     );
     const exam2 = await Exam.create(
-      { group_id: groups[0].id, subject_id: subjects[1].id, title: sample.examTitle2, exam_type: 'unit_test', exam_date: '2026-12-08', max_marks: 50, created_by: teacher1.id },
+      { group_id: groups[0].id, subject_id: subjects[1].id, title: sample.examTitle2, exam_type: 'unit_test', exam_date: dayAt(-12), max_marks: 50, created_by: teacher1.id },
       { transaction: t }
     );
     const exam3 = await Exam.create(
-      { group_id: groups[1].id, subject_id: subjects[2].id, title: sample.examTitle3, exam_type: 'quiz', exam_date: '2026-12-12', max_marks: 100, created_by: teacher2.id },
+      { group_id: groups[1].id, subject_id: subjects[2].id, title: sample.examTitle3, exam_type: 'quiz', exam_date: dayAt(-6), max_marks: 100, created_by: teacher2.id },
       { transaction: t }
     );
 
-    // 10 Students
-    const today = new Date().toISOString().slice(0, 10);
+    const today = dayAt(0);
+    const exam4 = await Exam.create({
+      group_id: groups[2].id, subject_id: subjects[3].id, title: 'Practical assessment',
+      exam_type: 'unit_test', exam_date: dayAt(-4), max_marks: 50, created_by: teacher4.id,
+    }, { transaction: t });
+    const classDays = [];
+    for (let offset = 0; classDays.length < 24; offset--) {
+      const date = dayAt(offset);
+      if (new Date(date).getUTCDay() !== 0) classDays.push(date);
+    }
     const seededStudents = [];
     for (let i = 0; i < STUDENT_NAMES.length; i++) {
       const idx = i + 1;
@@ -294,27 +332,23 @@ async function seedPreset(type = 'school', passwords) {
         { transaction: t }
       );
 
-      const grp = i < 4 ? groups[0] : i < 8 ? groups[1] : groups[2];
+      const cohort = Math.floor(i / 20);
+      const grp = groups[cohort];
       await Enrollment.create({ student_id: stu.id, group_id: grp.id, status: 'active' }, { transaction: t });
       seededStudents.push({ stu, stuUser, grp });
 
-      // Attendance across 3 days
-      const prevDay1 = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-      const prevDay2 = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
-      await Attendance.bulkCreate(
-        [
-          { student_id: stu.id, group_id: grp.id, subject_id: subjects[0].id, date: today, status: i % 5 === 4 ? 'absent' : 'present', marked_by: teacher1.id },
-          { student_id: stu.id, group_id: grp.id, subject_id: subjects[0].id, date: prevDay1, status: i % 6 === 5 ? 'late' : 'present', marked_by: teacher1.id },
-          { student_id: stu.id, group_id: grp.id, subject_id: subjects[1].id, date: prevDay2, status: i % 7 === 6 ? 'absent' : 'present', marked_by: teacher1.id },
-        ],
-        { transaction: t }
-      );
+      const teacher = [teacher1, teacher2, teacher4][cohort];
+      await Attendance.bulkCreate(classDays.map((date, d) => {
+        const score = (i * 13 + d * 17) % 29;
+        return { student_id: stu.id, group_id: grp.id,
+          subject_id: subjects[[d % 2, (d % 2) * 2, 3][cohort]].id,
+          date, status: score < (i % 9 === 7 ? 10 : i % 5) ? 'absent' : score === 8 ? 'late' : 'present',
+          marked_by: teacher.id };
+      }), { transaction: t });
 
-      // Fee assignment + partial/full payment for variety
-      const useStruct2 = i >= 4;
-      const activeStruct = useStruct2 ? feeStruct2 : feeStruct;
-      const netAmt = activeStruct.amount;
-      const paid = i < 4 ? netAmt : i < 7 ? Math.round(netAmt / 2) : 0;
+      const activeStruct = [feeStruct, feeStruct2, feeStruct3][cohort];
+      const netAmt = Number(activeStruct.amount);
+      const paid = i % 5 === 0 ? netAmt / 2 : i % 5 === 4 ? 0 : netAmt;
       const status = paid === netAmt ? 'paid' : paid > 0 ? 'partial' : 'pending';
       const fa = await FeeAssignment.create(
         {
@@ -326,7 +360,7 @@ async function seedPreset(type = 'school', passwords) {
           net_amount: netAmt,
           paid_amount: paid,
           status,
-          due_date: '2026-12-31',
+          due_date: dayAt(14),
         },
         { transaction: t }
       );
@@ -338,21 +372,29 @@ async function seedPreset(type = 'school', passwords) {
         await Receipt.create({ payment_id: pay.id, receipt_number: `REC-2026-${String(idx).padStart(4, '0')}` }, { transaction: t });
       }
 
+      if ([4, 24, 44].includes(i)) {
+        await UpiClaim.create({ fee_assignment_id: fa.id, student_id: stu.id, amount: netAmt,
+          reference: String(612450000000 + idx), payee: 'metrocollege@example',
+          status: 'pending', submitted_at: new Date(now - idx * 60000), has_proof: false }, { transaction: t });
+      }
       // Marks for exams
-      if (i < 4) {
+      if (cohort === 0) {
         await Mark.create(
-          { exam_id: exam1.id, student_id: stu.id, marks_obtained: 72 + i * 6, appeared: true, entered_by: teacher1.id },
+          { exam_id: exam1.id, student_id: stu.id, marks_obtained: 56 + ((i * 11 + 16) % 43), appeared: true, entered_by: teacher1.id },
           { transaction: t }
         );
         await Mark.create(
-          { exam_id: exam2.id, student_id: stu.id, marks_obtained: 36 + i * 3, appeared: true, entered_by: teacher1.id },
+          { exam_id: exam2.id, student_id: stu.id, marks_obtained: 27 + ((i * 7 + 9) % 23), appeared: true, entered_by: teacher1.id },
           { transaction: t }
         );
-      } else if (i < 8) {
+      } else if (cohort === 1) {
         await Mark.create(
-          { exam_id: exam3.id, student_id: stu.id, marks_obtained: 68 + (i - 4) * 7, appeared: true, entered_by: teacher2.id },
+          { exam_id: exam3.id, student_id: stu.id, marks_obtained: 53 + ((i * 17) % 45), appeared: true, entered_by: teacher2.id },
           { transaction: t }
         );
+      } else {
+        await Mark.create({ exam_id: exam4.id, student_id: stu.id, marks_obtained: 28 + (i * 7) % 22,
+          appeared: true, entered_by: teacher4.id }, { transaction: t });
       }
     }
 
@@ -395,7 +437,7 @@ async function seedPreset(type = 'school', passwords) {
         subject_id: subjects[0].id,
         title: 'Practice Sheet 1: Core Concepts',
         description: 'Complete exercises 1 to 10 and submit PDF.',
-        deadline: '2026-12-30',
+        deadline: dayAt(7),
         max_marks: 20,
         created_by: teacher1.id,
       },
@@ -406,8 +448,8 @@ async function seedPreset(type = 'school', passwords) {
         group_id: groups[0].id,
         subject_id: subjects[1].id,
         title: 'Lab Worksheet & Observations',
-        description: 'Upload your experiment readings and error analysis.',
-        deadline: '2026-12-28',
+        description: 'Submit the SQL queries and query plans for the library database.',
+        deadline: dayAt(3),
         max_marks: 25,
         created_by: teacher1.id,
       },
@@ -418,8 +460,8 @@ async function seedPreset(type = 'school', passwords) {
         group_id: groups[1].id,
         subject_id: subjects[2].id,
         title: 'Problem Set 2: Applied Drills',
-        description: 'Solve all 15 numerical questions in neat handwriting.',
-        deadline: '2026-12-29',
+        description: 'Compare waiting times for three CPU scheduling algorithms.',
+        deadline: dayAt(5),
         max_marks: 30,
         created_by: teacher2.id,
       },
@@ -431,7 +473,7 @@ async function seedPreset(type = 'school', passwords) {
       {
         group_id: groups[0].id,
         subject_id: subjects[0].id,
-        title: 'Quick Foundation Quiz',
+        title: 'Data Structures Fundamentals',
         time_limit_minutes: 15,
         created_by: teacher1.id,
       },
@@ -439,9 +481,9 @@ async function seedPreset(type = 'school', passwords) {
     );
     await QuizQuestion.bulkCreate(
       [
-        { quiz_id: quiz.id, question_type: 'mcq', prompt: 'What is 12 x 8?', options_json: JSON.stringify(['84', '96', '104', '88']), correct_option: '96', marks: 2 },
-        { quiz_id: quiz.id, question_type: 'mcq', prompt: 'SI unit of Force is?', options_json: JSON.stringify(['Joule', 'Newton', 'Watt', 'Pascal']), correct_option: 'Newton', marks: 2 },
-        { quiz_id: quiz.id, question_type: 'mcq', prompt: 'Value of g on Earth (approx)?', options_json: JSON.stringify(['8.9 m/s^2', '9.8 m/s^2', '10.8 m/s^2', '7.8 m/s^2']), correct_option: '9.8 m/s^2', marks: 2 },
+        { quiz_id: quiz.id, question_type: 'mcq', prompt: "Which structure follows FIFO?", options_json: JSON.stringify(["Stack","Queue","Heap","Tree"]), correct_option: "Queue", marks: 2 },
+        { quiz_id: quiz.id, question_type: 'mcq', prompt: "What is the worst-case time complexity of binary search on a sorted array?", options_json: JSON.stringify(["O(n)","O(1)","O(log n)","O(n squared)"]), correct_option: "O(log n)", marks: 2 },
+        { quiz_id: quiz.id, question_type: 'mcq', prompt: "Which traversal uses a queue?", options_json: JSON.stringify(["Breadth-first search","Preorder","Inorder","Postorder"]), correct_option: "Breadth-first search", marks: 2 },
       ],
       { transaction: t }
     );
@@ -449,7 +491,7 @@ async function seedPreset(type = 'school', passwords) {
       {
         group_id: groups[1].id,
         subject_id: subjects[2].id,
-        title: 'Weekly Concept Check',
+        title: 'Process Scheduling and Memory',
         time_limit_minutes: 20,
         created_by: teacher2.id,
       },
@@ -457,8 +499,8 @@ async function seedPreset(type = 'school', passwords) {
     );
     await QuizQuestion.bulkCreate(
       [
-        { quiz_id: quiz2.id, question_type: 'mcq', prompt: 'Derivative of sin(x) is?', options_json: JSON.stringify(['cos(x)', '-cos(x)', 'tan(x)', 'sec(x)']), correct_option: 'cos(x)', marks: 2 },
-        { quiz_id: quiz2.id, question_type: 'mcq', prompt: 'Sum of angles in a triangle?', options_json: JSON.stringify(['90 deg', '180 deg', '270 deg', '360 deg']), correct_option: '180 deg', marks: 2 },
+        { quiz_id: quiz2.id, question_type: 'mcq', prompt: "Which algorithm assigns a fixed time quantum to each process?", options_json: JSON.stringify(["First come first served","Round robin","Shortest job first","Priority"]), correct_option: "Round robin", marks: 2 },
+        { quiz_id: quiz2.id, question_type: 'mcq', prompt: "What is a page fault?", options_json: JSON.stringify(["A process exits","A file is locked","A requested page is absent from memory","A timer expires"]), correct_option: "A requested page is absent from memory", marks: 2 },
       ],
       { transaction: t }
     );
@@ -476,15 +518,15 @@ async function seedPreset(type = 'school', passwords) {
 
     // Additional Demo Data for All New & Core Features
     const curMonth = today.slice(0, 7);
-    const d1 = `${curMonth}-02`;
-    const d2 = `${curMonth}-05`;
-    const d3 = `${curMonth}-18`;
-    const d4 = `${curMonth}-22`;
+    const d1 = dayAt(-10);
+    const d2 = dayAt(-6);
+    const d3 = dayAt(3);
+    const d4 = dayAt(6);
 
     // Notice Recipients (unread notifications)
     const firstNotice = await Notice.findOne({ order: [['id', 'ASC']], transaction: t });
     if (firstNotice) {
-      for (const sEntry of seededStudents.slice(0, 3)) {
+      for (const sEntry of seededStudents) {
         await NoticeRecipient.create({ notice_id: firstNotice.id, user_id: sEntry.stuUser.id, is_read: false }, { transaction: t });
       }
       await NoticeRecipient.create({ notice_id: firstNotice.id, user_id: teacher1.id, is_read: false }, { transaction: t });
@@ -496,12 +538,19 @@ async function seedPreset(type = 'school', passwords) {
         [
           { assignment_id: asg1.id, student_id: seededStudents[0].stu.id, content_text: 'Completed all 10 problems with step-by-step derivations.', marks_obtained: 18, feedback: 'Well structured solution!', graded_by: teacher1.id, graded_at: new Date() },
           { assignment_id: asg1.id, student_id: seededStudents[1].stu.id, content_text: 'Submitted answers for review.' },
-          { assignment_id: asg2.id, student_id: seededStudents[0].stu.id, content_text: 'Attached experiment readings and graph.', marks_obtained: 23, feedback: 'Great accuracy!', graded_by: teacher1.id, graded_at: new Date() },
+          { assignment_id: asg2.id, student_id: seededStudents[0].stu.id, content_text: 'Attached the query plans before and after indexing.', marks_obtained: 23, feedback: 'Great accuracy!', graded_by: teacher1.id, graded_at: new Date() },
           { assignment_id: asg2.id, student_id: seededStudents[2].stu.id, content_text: 'Lab worksheet uploaded.' },
         ],
         { transaction: t }
       );
     }
+
+    await Submission.bulkCreate(seededStudents.slice(3, 16).map(({ stu }, i) => ({
+      assignment_id: asg1.id, student_id: stu.id,
+      content_text: 'Practice sheet completed with algorithm traces and complexity analysis.',
+      ...(i < 9 ? { marks_obtained: 12 + i, graded_by: teacher1.id, graded_at: new Date(),
+        feedback: i < 5 ? 'Review the worst-case analysis.' : 'Clear reasoning and examples.' } : {}),
+    })), { transaction: t });
 
     // Quiz Attempts (student 2 & 3 attempted, student 1 left open to test)
     if (seededStudents.length >= 4) {
@@ -509,7 +558,7 @@ async function seedPreset(type = 'school', passwords) {
         [
           { quiz_id: quiz.id, student_id: seededStudents[1].stu.id, answers_json: JSON.stringify({}), score: 6, max_score: 6, submitted_at: new Date() },
           { quiz_id: quiz.id, student_id: seededStudents[2].stu.id, answers_json: JSON.stringify({}), score: 4, max_score: 6, submitted_at: new Date() },
-          { quiz_id: quiz2.id, student_id: seededStudents[4].stu.id, answers_json: JSON.stringify({}), score: 4, max_score: 4, submitted_at: new Date() },
+          { quiz_id: quiz2.id, student_id: seededStudents[20].stu.id, answers_json: JSON.stringify({}), score: 4, max_score: 4, submitted_at: new Date() },
         ],
         { transaction: t }
       );
@@ -579,7 +628,7 @@ async function seedPreset(type = 'school', passwords) {
         { group_id: groups[0].id, subject_id: subjects[0].id, unit_order: 2, title: 'Unit 2 Problem Solving Techniques', description: 'Practice worksheets and derivations', status: 'in_progress', updated_by: teacher1.id },
         { group_id: groups[0].id, subject_id: subjects[0].id, unit_order: 3, title: 'Unit 3 Advanced Applications', description: 'Exam-level mixed problems', status: 'pending', updated_by: teacher1.id },
         { group_id: groups[0].id, subject_id: subjects[1].id, unit_order: 1, title: 'Unit 1 Core Principles', description: 'Theory and lab fundamentals', status: 'completed', completed_date: d2, updated_by: teacher1.id },
-        { group_id: groups[0].id, subject_id: subjects[1].id, unit_order: 2, title: 'Unit 2 Experimental Methods', description: 'Lab instrumentation and precision', status: 'in_progress', updated_by: teacher1.id },
+        { group_id: groups[0].id, subject_id: subjects[1].id, unit_order: 2, title: 'Unit 2 Query Optimisation', description: 'Indexes and query plans', status: 'in_progress', updated_by: teacher1.id },
         { group_id: groups[1].id, subject_id: subjects[2].id, unit_order: 1, title: 'Unit 1 Analytical Foundations', description: 'Core theorems and proofs', status: 'completed', completed_date: d1, updated_by: teacher2.id },
         { group_id: groups[1].id, subject_id: subjects[2].id, unit_order: 2, title: 'Unit 2 Speed & Accuracy Drills', description: 'Timed practice modules', status: 'pending', updated_by: teacher2.id },
       ],
@@ -592,7 +641,7 @@ async function seedPreset(type = 'school', passwords) {
         [
           { student_id: seededStudents[0].stu.id, group_id: seededStudents[0].grp.id, from_date: d3, to_date: d3, reason: 'Family function out of town', status: 'pending' },
           { student_id: seededStudents[1].stu.id, group_id: seededStudents[1].grp.id, from_date: d2, to_date: d2, reason: 'Medical appointment', status: 'approved', reviewed_by: teacher1.id, review_note: 'Approved', reviewed_at: new Date() },
-          { student_id: seededStudents[2].stu.id, group_id: seededStudents[2].grp.id, from_date: d4, to_date: d4, reason: 'Inter-school competition', status: 'pending' },
+          { student_id: seededStudents[2].stu.id, group_id: seededStudents[2].grp.id, from_date: d4, to_date: d4, reason: 'Intercollege competition', status: 'pending' },
           { student_id: seededStudents[3].stu.id, group_id: seededStudents[3].grp.id, from_date: d1, to_date: d1, reason: 'Personal travel', status: 'rejected', reviewed_by: teacher1.id, review_note: 'Exam scheduled on same day', reviewed_at: new Date() },
         ],
         { transaction: t }
@@ -671,7 +720,7 @@ async function seedPreset(type = 'school', passwords) {
     saveConfigFile(formatSettingsRow(setting));
   });
 
-  console.log(`Seeded "${validType}" preset (${sample.name}): 2 admins, 4 teachers, 10 students.`);
+  console.log(`Seeded "${validType}" preset (${sample.name}): 2 admins, 4 teachers, 60 students.`);
 }
 
 if (require.main === module) {
