@@ -191,12 +191,20 @@ router.get('/report', requireAuth, async (req, res, next) => {
       where.student_id = student.id;
     }
 
+    // Summarize in SQLite before returning rows to the application.
     const records = await Attendance.findAll({
       where,
+      attributes: ['student_id', 'status', [sequelize.fn('COUNT', sequelize.col('Attendance.id')), 'entries']],
+      raw: true,
+      nest: true,
+      group: ['Attendance.student_id', 'Attendance.group_id', 'Attendance.status',
+        'student.id', 'student.roll_number', 'student->user.id', 'student->user.name',
+        'group.id', 'group.name', 'group.section'],
+      order: [[sequelize.fn('MIN', sequelize.col('Attendance.id')), 'ASC']],
       include: [
         {
           model: Student,
-          as: 'student',
+          as: 'student', attributes: ['id', 'roll_number'],
           include: [{ model: User, as: 'user', attributes: ['id', 'name'] }],
         },
         { model: Group, as: 'group', attributes: ['id', 'name', 'section'] },
@@ -210,7 +218,7 @@ router.get('/report', requireAuth, async (req, res, next) => {
           student_id: r.student_id,
           student_name: r.student?.user?.name || 'Unknown',
           roll_number: r.student?.roll_number || '',
-          group_name: r.group ? `${r.group.name}${r.group.section ? ` - ${r.group.section}` : ''}` : '',
+          group_name: r.group?.id ? `${r.group.name}${r.group.section ? ` - ${r.group.section}` : ''}` : '',
           total: 0,
           present: 0,
           absent: 0,
@@ -219,8 +227,8 @@ router.get('/report', requireAuth, async (req, res, next) => {
         });
       }
       const s = summaryMap.get(r.student_id);
-      s.total += 1;
-      if (s[r.status] !== undefined) s[r.status] += 1;
+      s.total += Number(r.entries);
+      if (s[r.status] !== undefined) s[r.status] += Number(r.entries);
     }
 
     const items = Array.from(summaryMap.values()).map((s) => {

@@ -8,7 +8,32 @@ async function getCsrfToken(forceRefresh = false) {
   return cachedCsrfToken;
 }
 
+// Reuse only short-lived lookup lists in this dashboard. Never cache marks or fees.
+const lookupLists = new Map();
+const lookupUrls = new Set(['/api/groups?limit=100', '/api/subjects?limit=100', '/api/teacher-attendance/teachers']);
+
 async function apiRequest(url, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  if (method !== 'GET') {
+    lookupLists.clear();
+    try { return await fetchApi(url, options); }
+    finally { lookupLists.clear(); }
+  }
+  if (!lookupUrls.has(url) || Object.keys(options).length) return fetchApi(url, options);
+  let entry = lookupLists.get(url);
+  if (!entry || entry.expires <= Date.now()) {
+    entry = { expires: Date.now() + 20000, result: fetchApi(url, options) };
+    lookupLists.set(url, entry);
+  }
+  try { return structuredClone(await entry.result); }
+  catch (error) {
+    if (lookupLists.get(url) === entry) lookupLists.delete(url);
+    throw error;
+  }
+}
+window.addEventListener('pagehide', () => lookupLists.clear());
+
+async function fetchApi(url, options) {
   const method = (options.method || 'GET').toUpperCase();
   const headers = { ...(options.headers || {}) };
 

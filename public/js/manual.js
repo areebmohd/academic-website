@@ -182,7 +182,7 @@ const manual = (() => {
     }
     const form = modal(student ? 'Private WhatsApp message' : 'Share with a WhatsApp group', `
       <label>${student ? html(student.user?.name) : 'Suggested group'}<select class="form-control" name="recipient">${choices.join('')}</select></label>
-      <label>Message<textarea class="form-control" rows="6" maxlength="1400" required name="message">${html(state.config.instituteName + '\n' + text + '\n' + location.origin + '/')}</textarea></label>
+      <label>Message<textarea class="form-control" rows="6" maxlength="1400" required name="message">${html(state.config.instituteName + '\n' + text + '\n' +  (location.hostname === 'academic-website-demo-11b0.onrender.com' ? 'https://apexdemo-lzff.onrender.com' : location.origin) + '/')}</textarea></label>
       <p class="muted" id="waHelp">${student ? 'Confirm the recipient and their consent before sending.' : 'Select the matching group in WhatsApp, then press Send. Keep student details out of group chats.'}</p>
       <div class="manual-line"><button type="button" class="card-text-link primary" id="copyMessage">Copy message</button>${primary('Open WhatsApp')}</div>`, data => {
       if (!data.message.trim()) throw Error('Enter a message');
@@ -276,9 +276,8 @@ const manual = (() => {
       };
     });
   }
-  async function loadFees(items) {
+  function loadFees(items, [config, history]) {
     fees = new Map(items.map(f => [f.id, f]));
-    const [config, history] = await Promise.all([apiRequest('/api/manual'), apiRequest('/api/fees/upi')]);
     options = config;
     claims = history.items;
     pending = new Set(claims.filter(c => c.status === 'pending').map(c => c.fee_assignment_id));

@@ -4335,17 +4335,18 @@ async function renderFeesTab() {
   const canSalary = hasPerm('salary:manage');
   setHeader('Fees & Receipts', canManage ? 'Manage fee structures, discounts, payments, teacher salaries & PDF receipts' : 'View your fee dues and download receipts');
 
-  const [assignRes, defaultersRes, groupsRes, structRes, salaryRes, tchSalListRes] = await Promise.all([
+  const [assignRes, defaultersRes, groupsRes, structRes, salaryRes, tchSalListRes, integrations] = await Promise.all([
     apiList('/api/fees/assignments?limit=100'),
     canManage ? apiRequest('/api/fees/defaulters') : Promise.resolve({ items: [] }),
     canManage ? apiList('/api/groups?limit=100') : Promise.resolve({ items: [] }),
     canManage ? apiRequest('/api/fees/structures') : Promise.resolve({ items: [] }),
     canSalary ? apiRequest('/api/salaries') : Promise.resolve({ items: [] }),
     canSalary ? apiRequest('/api/teacher-attendance/teachers') : Promise.resolve({ items: [] }),
+    Promise.all([apiRequest('/api/manual'), apiRequest('/api/fees/upi')]),
   ]);
 
   const assignments = assignRes.items || [];
-  await manual.loadFees(assignments);
+  manual.loadFees(assignments, integrations);
   const defaulters = defaultersRes.items || [];
   const structures = structRes.items || [];
   const gOpts = (groupsRes.items || []).map((g) => `<option value="${g.id}">${escapeHtml(g.name)} ${g.section ? `(${escapeHtml(g.section)})` : ''}</option>`).join('');
@@ -6326,10 +6327,12 @@ async function loadActiveTab() {
 
 document.addEventListener('DOMContentLoaded', async () => {
   try {
-    const data = await apiRequest('/api/auth/me');
+    const [data] = await Promise.all([
+      apiRequest('/api/auth/me'),
+      manual.refresh().catch(() => showFeedback('Manual integrations unavailable', 'error')),
+    ]);
     state.user = data.user;
     state.config = data.config;
-    await manual.refresh().catch(() => showFeedback('Manual integrations unavailable', 'error'));
 
     applyBranding();
     document.getElementById('userName').textContent = state.user.name;
