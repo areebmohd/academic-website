@@ -32,9 +32,23 @@ async function start() {
   });
   app.post(['/api/auth/forgot-password', '/api/auth/reset-password'], (_, res) =>
     res.status(403).json({ message: 'Password recovery is disabled for this preview.' }));
-  const { createVisitorDemos } = require('./visitorDemos');
-  const { sequelize } = require('./db/sequelize');
-  app.use(createApp(await createVisitorDemos(dir, sequelize)));
+  const { User, Integration } = require('./db/models');
+  const portal = createApp();
+  // Only seeded shortcuts accept the public password. Keep private hashes intact.
+  const accounts = new Map();
+  for (const role of roles) {
+    const email = role + '@tuition.edu';
+    const user = await User.findOne({ where: { email }, rejectOnEmpty: true });
+    accounts.set(user.id, { role, email });
+  }
+  portal.locals.demo = {
+    accounts,
+    payment: (await Integration.findByPk(1)).options,
+    accepts(user, email, password) {
+      return accounts.get(user.id)?.email === email && user.email === email && password === 'ApexDemo2026';
+    },
+  };
+  app.use(portal);
   app.listen(Number(process.env.PORT || 3000), '0.0.0.0', () => console.log('Demo ready'));
 }
 

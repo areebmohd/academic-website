@@ -37,6 +37,10 @@ router.get('/', async (req, res) => {
 
 router.put('/', requirePermission('settings:write'), async (req, res) => {
   const options = parse(settings, req.body);
+  const payment = req.app.locals.demo?.payment;
+  if (payment && options.upi && (options.vpa !== payment.vpa || options.payee !== payment.payee)) {
+    throw new AppError(409, 'DEMO_PAYMENT', 'The shared demo only supports the sample UPI recipient.');
+  }
   await Integration.upsert({ id: 1, options });
   await logActivity({ userId: req.authUser.id, action: 'update', entityType: 'integrations',
     details: { whatsapp: options.whatsapp, upi: options.upi, vpa: options.vpa, payee: options.payee } });

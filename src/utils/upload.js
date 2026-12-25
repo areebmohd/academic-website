@@ -3,8 +3,7 @@ const fs = require('fs');
 const multer = require('multer');
 
 function getUploadDir() {
-  const demo = require('../visitorDemos').currentDemo();
-  const dir = demo ? path.join(demo.dir, 'uploads') : process.env.UPLOAD_DIR
+  const dir = process.env.UPLOAD_DIR
     ? path.resolve(process.cwd(), process.env.UPLOAD_DIR)
     : path.resolve(process.cwd(), 'uploads');
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });

@@ -52,12 +52,7 @@ router.get('/csrf', (req, res) => {
   return res.json({ csrfToken });
 });
 
-function selectDemo(req, res, next) {
-  const demos = req.app.locals.visitorDemos;
-  return demos ? demos.login(req, res, next) : next();
-}
-
-router.post('/login', authLimiter, validateBody(loginSchema), selectDemo, async (req, res, next) => {
+router.post('/login', authLimiter, validateBody(loginSchema), async (req, res, next) => {
   try {
     const rawId = (req.validatedBody.identifier || req.validatedBody.email || '').trim();
     const { password } = req.validatedBody;
@@ -70,7 +65,8 @@ router.post('/login', authLimiter, validateBody(loginSchema), selectDemo, async 
       include: [{ model: Role, as: 'roles', through: { attributes: [] } }],
     });
 
-    if (!user || !await bcrypt.compare(password, user.password_hash)) {
+    if (!user || (!req.app.locals.demo?.accepts(user, normalizedEmail, password)
+        && !await bcrypt.compare(password, user.password_hash))) {
       return sendError(res, 401, 'INVALID_CREDENTIALS', 'Invalid email/phone or password');
     }
 
@@ -82,8 +78,6 @@ router.post('/login', authLimiter, validateBody(loginSchema), selectDemo, async 
     const csrfToken = req.session.csrfToken;
     await new Promise((resolve, reject) => req.session.regenerate((err) => err ? reject(err) : resolve()));
     req.session.csrfToken = csrfToken;
-    const demo = require('../visitorDemos').currentDemo();
-    if (demo) req.session.demoId = demo.id;
     req.session.user = {
       id: user.id,
       tokenVersion: user.token_version,

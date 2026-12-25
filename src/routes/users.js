@@ -312,6 +312,11 @@ router.put('/:id', requireAuth, requirePermission('users:manage'), validateBody(
     if (!user) return sendError(res, 404, 'NOT_FOUND', 'User not found');
 
     const data = req.validatedBody;
+    const shortcut = req.app.locals.demo?.accounts.get(user.id);
+    if (shortcut && (data.is_active === false || (data.email && data.email.toLowerCase() !== shortcut.email)
+        || (data.roles && (data.roles.length !== 1 || data.roles[0] !== shortcut.role)))) {
+      return sendError(res, 409, 'DEMO_ACCOUNT', 'Demo sign-in accounts must keep their email, role and active status.');
+    }
     if (data.roles) {
       const currentRoles = (user.roles || []).map((r) => r.name);
       const isCurrentlyStudent = currentRoles.includes('student') || Boolean(user.studentProfile);
@@ -409,6 +414,9 @@ router.delete('/:id', requireAuth, requirePermission('users:manage'), async (req
     const user = await User.findByPk(req.params.id);
     if (!user) return sendError(res, 404, 'NOT_FOUND', 'User not found');
 
+    if (req.app.locals.demo?.accounts.has(user.id)) {
+      return sendError(res, 409, 'DEMO_ACCOUNT', 'Demo sign-in accounts cannot be deleted.');
+    }
     await user.destroy();
     await logActivity({ userId: req.authUser.id, action: 'delete', entityType: 'user', entityId: user.id });
     return res.json({ message: 'User soft-deleted (recoverable)' });
