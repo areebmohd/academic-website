@@ -4,8 +4,7 @@
         <h2 id="message">Connecting&hellip;</h2>
         <p id="hint">Checking portal availability.</p>
       </div>
-      <button id="retry" type="button" hidden>Try again</button>
-      <noscript><a href="PORTAL_ORIGIN">Open portal</a></noscript>
+      <a id="openPortal" href="PORTAL_ORIGIN/">Open sign-in directly</a>
     </div>
   </section>
   <style>
@@ -14,52 +13,42 @@
     @keyframes rotateRing { to { transform:rotate(360deg) } }
     @media(prefers-reduced-motion:reduce){ #ring { animation:none } }
     #hint { line-height:1.6 }
-    #retry { background:#315af5;color:white;padding:12px 24px;border:0;border-radius:12px;
-      cursor:pointer;font:inherit;font-weight:600 }
+    #openPortal { display:inline-block;padding:12px 16px;color:#2445a2;
+      font-size:14px;font-weight:650;text-underline-offset:3px }
   </style>
   <script>
-    const portal = 'PORTAL_ORIGIN';
-    const retry = document.querySelector('#retry');
-    const ring = document.querySelector('#ring');
-    const message = document.querySelector('#message');
-    const hint = document.querySelector('#hint');
-    async function connect() {
-      retry.hidden = true;
-      ring.hidden = false;
-      message.textContent = 'Connecting\u2026';
-      hint.textContent = 'Checking portal availability.';
-      const deadline = Date.now() + 120000;
-      const delay = setTimeout(() => {
-        message.textContent = 'Starting server\u2026';
-        hint.textContent = 'This can take about a minute. Sign-in will open automatically.';
-      }, 900);
-      while (Date.now() < deadline) {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 10000);
-        try {
-          const response = await fetch(portal + '/healthz', {
-            cache: 'no-store', credentials: 'omit', signal: controller.signal
-          });
-          if (response.ok && (await response.json()).ready === true) {
-            clearTimeout(delay);
-            location.replace(portal + '/');
-            return;
-          }
-        } catch {
-          // During a cold start the host can return HTML or a network error.
-        } finally {
-          clearTimeout(timer);
-        }
-        await new Promise(resolve => setTimeout(resolve, 2500));
+    (() => {
+      const link = document.getElementById('openPortal');
+      const message = document.getElementById('message');
+      const hint = document.getElementById('hint');
+      let opening = false;
+      function openPortal() {
+        if (opening) return;
+        opening = true;
+        message.textContent = 'Opening sign-in...';
+        hint.textContent = 'The portal may take a moment to start.';
+        window.location.replace(link.href);
       }
-      clearTimeout(delay);
-      ring.hidden = true;
-      message.textContent = 'Unable to connect';
-      hint.textContent = 'Check your connection and try again.';
-      retry.hidden = false;
-    }
-    retry.addEventListener('click', connect);
-    connect();
+
+      // Navigation works even if the browser blocks cross-site probes.
+      setTimeout(openPortal, 20000);
+      setTimeout(() => {
+        if (opening) return;
+        message.textContent = 'Starting server...';
+        hint.textContent = 'Sign-in will open automatically. This can take about a minute.';
+      }, 900);
+
+      // The portal serves this image only after the demo database is ready.
+      // Unlike a JSON fetch, loading it requires no cross-origin read access.
+      function probe() {
+        if (opening) return;
+        const image = new Image();
+        image.onload = openPortal;
+        image.onerror = () => setTimeout(probe, 2500);
+        image.src = link.href + 'images/campus.svg?startup=' + Date.now();
+      }
+      probe();
+    })();
   </script>
 </body>
 </html>
