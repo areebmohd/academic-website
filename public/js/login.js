@@ -5,7 +5,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const errorBox = document.getElementById('loginError');
   const successBox = document.getElementById('loginSuccess');
   const loginBtn = document.getElementById('loginBtn');
-  let instituteType = 'school';
+  let instituteType = 'college';
   enhancePasswordInputs(document.body);
 
   try {
@@ -13,11 +13,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!status.isSetupComplete) {
       window.location.href = '/setup.html';
       return;
-    }
-
-    const demoBox = document.getElementById('demoBox');
-    if (demoBox) {
-      demoBox.style.display = status.hasDemoUsers ? 'block' : 'none';
     }
 
     const cfg = status.config;
@@ -66,8 +61,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     errorBox.classList.remove('show');
   }
 
-  document.querySelectorAll('.demo-role-btn').forEach((btn) => {
+  const roles = document.querySelectorAll('.demo-role-btn');
+  function markRole(selected) {
+    roles.forEach(btn => btn.setAttribute('aria-pressed', String(btn === selected)));
+  }
+  identifierInput.addEventListener('input', () => markRole(null));
+  roles.forEach((btn) => {
     btn.addEventListener('click', () => {
+      markRole(btn);
       const role = btn.dataset.demoRole;
       identifierInput.value = `${role}@${instituteType}.edu`;
       passwordInput.value = '';

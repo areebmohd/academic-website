@@ -32,7 +32,13 @@
     <div class="auth-card">
       <div class="auth-header">
         <h2>Welcome back</h2>
-        <p>Sign in with your registered email or phone number</p>
+        <p>Choose a demo role, then enter its password.</p>
+      </div>
+
+      <div class="demo-role-row" role="group" aria-label="Demo sign-in options">
+        <button type="button" class="demo-role-btn" data-demo-role="admin" aria-pressed="false">Admin</button>
+        <button type="button" class="demo-role-btn" data-demo-role="teacher" aria-pressed="false">Teacher</button>
+        <button type="button" class="demo-role-btn" data-demo-role="student" aria-pressed="false">Student</button>
       </div>
 
       <div id="loginError" class="alert alert-error"></div>
@@ -70,15 +76,7 @@
           Sign In
         </button>
       </form>
-
-      <div id="demoBox" class="demo-box" style="display: none;">
-        <p>Choose a role and enter your access password. Use sample data only. Changes reset on restart.</p>
-        <div class="demo-role-row">
-          <button type="button" class="card-text-link primary demo-role-btn" data-demo-role="student">Student</button>
-          <button type="button" class="card-text-link primary demo-role-btn" data-demo-role="teacher">Teacher</button>
-          <button type="button" class="card-text-link primary demo-role-btn" data-demo-role="admin">Admin</button>
-        </div>
-      </div>
+      <p class="demo-box">Use sample data only. Changes reset on restart.</p>
     </div>
   </section>
 
