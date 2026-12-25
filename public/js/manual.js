@@ -159,7 +159,7 @@ const manual = (() => {
         const details = [g?.name, g?.section];
         if (staff) details.push(item.audience, item.visible ? 'Join link visible' : 'Staff only');
         return `<div class="manual-line manual-group"><div><strong>${html(item.name)}</strong><p class="muted">${html(details.filter(Boolean).join(' • '))}</p></div>
-          <div class="manual-group-actions">${join(item)}${staff ? action('Share update', () => compose('Please check the portal for updates.', null, item.id)) : ''}
+          <div class="manual-group-actions">${manage ? '' : join(item)}${staff ? action('Share update', () => compose('Please check the portal for updates.', null, item.id), 'card-text-link share-update') : ''}
           ${manage ? action('Edit', () => editLink(item)) + action('Remove', async () => {
             if (!confirm('Remove this link from the portal? The WhatsApp group will stay open.')) return;
             await send('/api/manual/groups/' + item.id, undefined, 'DELETE');
