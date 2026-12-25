@@ -52,7 +52,12 @@ it('isolates settings and restricts group invitations to active students', async
   const { body } = await admin('manual/groups', group).expect(200);
   await admin('manual/groups', { ...group, audience: 'parents' }).expect(200);
   await admin('manual/groups', { ...group, group_id: 2 }).expect(200);
-  expect((await get(student, 'manual/groups')).body.items.map(g => g.id)).toEqual([body.item.id]);
+  const studentGroups = (await get(student, 'manual/groups')).body;
+  expect(studentGroups.items.map(g => g.id)).toEqual([body.item.id]);
+  expect(studentGroups.groups.map(g => g.id)).toEqual([1]);
+  const teacherGroups = (await get(teacher, 'manual/groups')).body;
+  expect(teacherGroups.items.some(g => g.id === body.item.id)).toBe(true);
+  expect(teacherGroups.items.every(g => teacherGroups.groups.some(batch => batch.id === g.group_id))).toBe(true);
   await admin('manual/groups', { ...group, id: body.item.id, visible: false }).expect(200);
   expect((await get(student, 'manual/groups')).body.items).toHaveLength(0);
   await admin('manual/groups/' + body.item.id, undefined, 'delete').expect(200);

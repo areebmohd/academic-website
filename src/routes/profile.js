@@ -1,7 +1,7 @@
 const { registerEdit } = require('../middleware/edit');
 const express = require('express');
 const { z } = require('zod');
-const { User, Student, Enrollment, Group, UserDocument } = require('../db/models');
+const { User, Student, Enrollment, Group, Subject, TeacherAssignment, UserDocument } = require('../db/models');
 const { requireAuth } = require('../middleware/auth');
 const { validateBody } = require('../middleware/validate');
 const { hasPermission } = require('../auth/permissions');
@@ -25,6 +25,7 @@ const updateProfileSchema = z.object({
 
 router.get('/', requireAuth, async (req, res, next) => {
   try {
+    const groupFields = ['id', 'name', 'section', 'academic_session'];
     const user = await User.findByPk(req.authUser.id, {
       attributes: ['id', 'name', 'email', 'phone', 'avatar_path', 'is_active'],
       include: [
@@ -37,7 +38,12 @@ router.get('/', requireAuth, async (req, res, next) => {
               as: 'enrollments',
               where: { status: 'active' },
               required: false,
-              include: [{ model: Group, as: 'group', attributes: ['id', 'name', 'section', 'academic_session'] }],
+              separate: true,
+              include: [{
+                model: Group, as: 'group', attributes: groupFields,
+                where: { is_archived: false },
+                include: [{ model: Subject, as: 'subjects', attributes: ['id', 'name'], through: { attributes: [] } }],
+              }],
             },
           ],
         },
@@ -45,7 +51,24 @@ router.get('/', requireAuth, async (req, res, next) => {
       ],
     });
 
-    return res.json({ profile: user });
+    const profile = user.toJSON();
+    if (req.authUser.roles.includes('teacher')) {
+      const groups = await Group.findAll({
+        attributes: groupFields,
+        where: { is_archived: false },
+        include: [{
+          model: TeacherAssignment, as: 'teacherAssignments', attributes: ['id'],
+          where: { teacher_id: req.authUser.id },
+          include: [{ model: Subject, as: 'subject', attributes: ['id', 'name'] }],
+        }],
+        order: [['name', 'ASC'], ['section', 'ASC']],
+      });
+      profile.teachingGroups = groups.map(({ id, name, section, academic_session, teacherAssignments }) => ({
+        id, name, section, academic_session,
+        subjects: teacherAssignments.map(a => a.subject).filter(Boolean),
+      }));
+    }
+    return res.json({ profile });
   } catch (err) {
     return next(err);
   }

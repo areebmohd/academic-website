@@ -61,7 +61,7 @@ router.get('/groups', async (req, res) => {
   const filter = { group_id: groups.map(g => g.id) };
   if (!staff) Object.assign(filter, { audience: 'students', visible: true });
   const items = await WhatsAppGroup.findAll({ where: filter, order: [['name', 'ASC']] });
-  res.json({ items, groups: staff ? groups : undefined });
+  res.json({ items, groups });
 });
 
 router.put('/groups', requirePermission('groups:manage'), async (req, res) => {

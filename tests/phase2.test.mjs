@@ -169,6 +169,11 @@ describe('Phase 2: Groups, Subjects, Students, Teachers, CSV & Isolation', () =>
       .set('X-CSRF-Token', tchCsrf)
       .send({ identifier: 'kabir@greenfield.edu', password: 'Password123' });
 
+    const teacherProfile = await tchAgent.get('/api/profile').expect(200);
+    expect(teacherProfile.body.profile.teachingGroups).toMatchObject([
+      { id: group1Id, section: 'A', academic_session: '2026-27', subjects: [{ name: 'Mathematics' }] },
+    ]);
+
     const tchGroups = await tchAgent.get('/api/groups');
     expect(tchGroups.status).toBe(200);
     expect(tchGroups.body.items.map((g) => g.id)).toEqual([group1Id]);
@@ -189,6 +194,12 @@ describe('Phase 2: Groups, Subjects, Students, Teachers, CSV & Isolation', () =>
       .post('/api/auth/login')
       .set('X-CSRF-Token', stuCsrf)
       .send({ identifier: 'aarav@greenfield.edu', password: 'Password123' });
+
+    const { body: { profile } } = await stuAgent.get('/api/profile').expect(200);
+    expect(profile.teachingGroups).toBeUndefined();
+    expect(profile.studentProfile.enrollments).toMatchObject([
+      { group: { id: group1Id, section: 'A', subjects: [{ name: 'Mathematics' }] } },
+    ]);
 
     const rollAttempt = await stuAgent
       .put('/api/profile')
