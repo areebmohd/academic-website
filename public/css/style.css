@@ -287,7 +287,7 @@ select:-webkit-autofill {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
-  margin-bottom: 20px;
+  margin-top: 20px;
 }
 
 .demo-role-btn {
