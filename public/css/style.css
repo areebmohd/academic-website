@@ -3810,3 +3810,28 @@ button:focus-visible, a:focus-visible { outline: 3px solid #77a7ff; outline-offs
 .manual-error { color: #be123c; font-size: 14px; }
 .manual-error:empty { display: none; }
 #upiHistory td { overflow-wrap: anywhere; }
+
+.view-loading { display: none; }
+#viewContainer[aria-busy="true"] { display: none; }
+#viewContainer[aria-busy="true"] + .view-loading {
+  display: flex;
+  min-height: 50vh;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.view-loading span {
+  width: 30px;
+  height: 30px;
+  border: 3px solid #dce6ff;
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: view-spin .75s linear infinite;
+}
+@keyframes view-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .view-loading span { animation: none; }
+}

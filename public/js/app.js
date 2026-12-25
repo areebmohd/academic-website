@@ -551,6 +551,7 @@ function progressRings(metrics) {
 }
 
 async function renderOverview() {
+  const viewId = activeViewId;
   const c = state.config;
   setHeader('Overview', `${L('session', 'Session')} ${c.academicSession}  ·  ${c.grading.toUpperCase()} grading`);
   const canViewSchedule = hasPerm('timetable:read');
@@ -558,7 +559,7 @@ async function renderOverview() {
     apiRequest('/api/reports/dashboard'),
     canViewSchedule ? apiRequest('/api/timetable') : Promise.resolve({ items: [] }),
   ]);
-  if (state.activeTab !== 'overview') return;
+  if (viewId !== activeViewId) return;
 
   const m = dash.metrics || {};
   const admin = dash.scope === 'admin';
@@ -664,6 +665,7 @@ async function renderOverview() {
 }
 
 async function renderGroupsTab(subMode = 'groups') {
+  const viewId = activeViewId;
   const gLabel = L('group', 'Group');
   const gPlural = L('groupPlural', 'Groups');
   const sLabel = L('subject', 'Subject');
@@ -683,6 +685,7 @@ async function renderGroupsTab(subMode = 'groups') {
     apiList('/api/subjects?limit=100'),
     hasPerm('users:read') ? apiList('/api/users?role=teacher&limit=100') : Promise.resolve({ items: [] }),
   ]);
+  if (viewId !== activeViewId) return;
 
   const groups = groupsRes.items || [];
   const subjects = subjectsRes.items || [];
@@ -914,6 +917,7 @@ async function renderGroupsTab(subMode = 'groups') {
 }
 
 async function renderStudentsTab() {
+  const viewId = activeViewId;
   const gLabel = L('group', 'Group');
   const rollLabel = L('rollLabel', 'Roll Number');
   const guardLabel = L('guardianLabel', 'Guardian');
@@ -926,6 +930,7 @@ async function renderStudentsTab() {
     apiList('/api/users/students?limit=100'),
     apiList('/api/groups?limit=100'),
   ]);
+  if (viewId !== activeViewId) return;
 
   const students = studentsRes.items || [];
   const groups = groupsRes.items || [];
@@ -1269,9 +1274,11 @@ async function renderStudentsTab() {
 }
 
 async function renderUsersTab(roleFilter = null) {
+  const viewId = activeViewId;
   const heading = roleFilter === 'admin' ? 'Admins' : roleFilter === 'teacher' ? 'Teachers' : 'Users & Staff';
   setHeader(heading, 'Manage admins, teachers, multi-role accounts, and soft-deleted recovery');
   const res = await apiList('/api/users?limit=100&includeDeleted=true');
+  if (viewId !== activeViewId) return;
   const allUsers = res.items || [];
   const users = roleFilter ? allUsers.filter((u) => Array.isArray(u.roles) && u.roles.includes(roleFilter)) : allUsers;
 
@@ -1500,6 +1507,7 @@ function toMinutes24(hr12, min, ampm) {
 }
 
 async function renderTimetableTab() {
+  const viewId = activeViewId;
   const gLabel = L('group', 'Group');
   const sLabel = L('subject', 'Subject');
   const canManage = hasPerm('timetable:manage');
@@ -1511,6 +1519,7 @@ async function renderTimetableTab() {
     hasPerm('subjects:read') ? apiList('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
     hasPerm('users:read') ? apiList('/api/users?role=teacher&limit=100') : Promise.resolve({ items: [] }),
   ]);
+  if (viewId !== activeViewId) return;
 
   const timetableChoices = {
     groups: groupsRes.items.map((g) => [g.id, [g.name, g.section].filter(Boolean).join(' ')]),
@@ -1809,7 +1818,9 @@ async function renderTimetableTab() {
 }
 
 async function renderAccount() {
+  const viewId = activeViewId;
   const res = await apiRequest('/api/profile');
+  if (viewId !== activeViewId) return;
   const p = res.profile;
   const stu = p.studentProfile;
   const isAdmin = hasPerm('users:manage');
@@ -2217,6 +2228,7 @@ function renderSettings() {
 }
 
 async function renderPtmTab(slotType = 'doubt') {
+  const viewId = activeViewId;
   const isPtm = slotType === 'ptm';
   const gLabel = L('group', 'Group');
   const canManage = hasPerm('ptm:manage');
@@ -2231,6 +2243,7 @@ async function renderPtmTab(slotType = 'doubt') {
     apiRequest(`/api/ptm?slot_type=${encodeURIComponent(slotType)}`),
     canManage && hasPerm('groups:read') ? apiList('/api/groups?limit=100') : Promise.resolve({ items: [] }),
   ]);
+  if (viewId !== activeViewId) return;
 
   const slots = ptmRes.items || [];
   const groups = groupsRes.items || [];
@@ -2512,6 +2525,7 @@ async function renderPtmTab(slotType = 'doubt') {
 }
 
 async function renderSyllabusTab() {
+  const viewId = activeViewId;
   const gLabel = L('group', 'Group');
   const sLabel = L('subject', 'Subject');
   const canManage = hasPerm('syllabus:manage');
@@ -2525,6 +2539,7 @@ async function renderSyllabusTab() {
     hasPerm('groups:read') ? apiList('/api/groups?limit=100') : Promise.resolve({ items: [] }),
     hasPerm('subjects:read') ? apiList('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
   ]);
+  if (viewId !== activeViewId) return;
 
   const allItems = sylRes.items || [];
   const items = allItems.filter(
@@ -2738,6 +2753,7 @@ async function renderSyllabusTab() {
 }
 
 async function renderAttendanceTab() {
+  const viewId = activeViewId;
   const gLabel = L('group', 'Group');
   const sLabel = L('subject', 'Subject');
   const canMark = hasPerm('attendance:mark');
@@ -2759,6 +2775,7 @@ async function renderAttendanceTab() {
     canViewTchAtt ? apiRequest('/api/teacher-attendance') : Promise.resolve({ items: [] }),
     canViewTchAtt ? apiRequest('/api/teacher-attendance/report') : Promise.resolve({ items: [] }),
   ]);
+  if (viewId !== activeViewId) return;
 
   const leaves = leavesRes.items || [];
   const pendingLeavesCount = leaves.filter((l) => l.status === 'pending').length;
@@ -3135,6 +3152,7 @@ async function renderAttendanceTab() {
         return;
       }
       const stuRes = await apiList(`/api/users/students?group_id=${gid}&limit=100`);
+      if (viewId !== activeViewId || gid !== groupSel.value) return;
       const students = stuRes.items || [];
       attendanceStudents = students;
       if (students.length === 0) {
@@ -3199,6 +3217,7 @@ async function renderAttendanceTab() {
     }
 
     await loadGroupStudents();
+    if (viewId !== activeViewId) return;
     groupSel?.addEventListener('change', loadGroupStudents);
 
     document.getElementById('bulkAllPresent')?.addEventListener('click', () => {
@@ -3244,6 +3263,7 @@ async function renderAttendanceTab() {
 }
 
 async function renderNoticesTab() {
+  const viewId = activeViewId;
   const gLabel = L('group', 'Group');
   const canCreate = hasPerm('notices:manage') || hasPerm('notices:create');
   const canDelete = hasPerm('notices:manage');
@@ -3254,6 +3274,7 @@ async function renderNoticesTab() {
     apiList('/api/notices?limit=50'),
     canCreate && hasPerm('groups:read') ? apiList('/api/groups?limit=100') : Promise.resolve({ items: [] }),
   ]);
+  if (viewId !== activeViewId) return;
 
   const notices = noticesRes.items || [];
   const groupOpts = (groupsRes.items || [])
@@ -3390,6 +3411,7 @@ async function renderNoticesTab() {
 }
 
 async function renderAssignmentsTab() {
+  const viewId = activeViewId;
   const gLabel = L('group', 'Group');
   const sLabel = L('subject', 'Subject');
   const canManage = hasPerm('assignments:manage');
@@ -3400,6 +3422,7 @@ async function renderAssignmentsTab() {
     canManage ? apiList('/api/groups?limit=100') : Promise.resolve({ items: [] }),
     canManage ? apiList('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
   ]);
+  if (viewId !== activeViewId) return;
 
   const items = listRes.items || [];
   const gOpts = (groupsRes.items || []).map((g) => `<option value="${g.id}">${escapeHtml(g.name)} ${g.section ? `(${escapeHtml(g.section)})` : ''}</option>`).join('');
@@ -3575,6 +3598,7 @@ async function renderAssignmentsTab() {
 }
 
 async function renderQuizzesTab() {
+  const viewId = activeViewId;
   const gLabel = L('group', 'Group');
   const sLabel = L('subject', 'Subject');
   const canManage = hasPerm('quizzes:manage');
@@ -3585,6 +3609,7 @@ async function renderQuizzesTab() {
     canManage ? apiList('/api/groups?limit=100') : Promise.resolve({ items: [] }),
     canManage ? apiList('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
   ]);
+  if (viewId !== activeViewId) return;
 
   const quizzes = quizRes.items || [];
   const gOpts = (groupsRes.items || []).map((g) => `<option value="${g.id}">${escapeHtml(g.name)} ${g.section ? `(${escapeHtml(g.section)})` : ''}</option>`).join('');
@@ -3944,6 +3969,7 @@ async function renderQuizzesTab() {
 }
 
 async function renderResultsTab(subMode = 'exams') {
+  const viewId = activeViewId;
   const gLabel = L('group', 'Group');
   const sLabel = L('subject', 'Subject');
   const canManage = hasPerm('results:manage') || hasPerm('results:manage_assigned');
@@ -3955,6 +3981,7 @@ async function renderResultsTab(subMode = 'exams') {
     canManage ? apiList('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
     canManage ? apiList('/api/users/students?limit=100') : apiRequest('/api/profile'),
   ]);
+  if (viewId !== activeViewId) return;
 
   const exams = examsRes.items || [];
   const gOpts = (groupsRes.items || []).map((g) => `<option value="${g.id}">${escapeHtml(g.name)} ${g.section ? `(${escapeHtml(g.section)})` : ''}</option>`).join('');
@@ -4262,8 +4289,10 @@ async function renderResultsTab(subMode = 'exams') {
 }
 
 async function renderMySalaryTab() {
+  const viewId = activeViewId;
   setHeader('My Salary', 'View your monthly salary records and download salary slips');
   const res = await apiRequest('/api/salaries');
+  if (viewId !== activeViewId) return;
   const items = res.items || [];
   const rows = items
     .map((s) => {
@@ -4330,6 +4359,7 @@ async function renderMySalaryTab() {
 }
 
 async function renderFeesTab() {
+  const viewId = activeViewId;
   const gLabel = L('group', 'Group');
   const canManage = hasPerm('fees:manage');
   const canSalary = hasPerm('salary:manage');
@@ -4344,6 +4374,7 @@ async function renderFeesTab() {
     canSalary ? apiRequest('/api/teacher-attendance/teachers') : Promise.resolve({ items: [] }),
     Promise.all([apiRequest('/api/manual'), apiRequest('/api/fees/upi')]),
   ]);
+  if (viewId !== activeViewId) return;
 
   const assignments = assignRes.items || [];
   manual.loadFees(assignments, integrations);
@@ -4799,6 +4830,7 @@ async function renderFeesTab() {
 }
 
 async function renderCertificatesTab(subMode = 'issue') {
+  const viewId = activeViewId;
   const canTemplate = hasPerm('certificates:template_manage');
   const canApprove = hasPerm('certificates:approve');
   const canRequest = hasPerm('certificates:request');
@@ -4811,6 +4843,7 @@ async function renderCertificatesTab(subMode = 'issue') {
     apiRequest('/api/certificates'),
     canApprove || canRequest ? apiList('/api/users/students?limit=100') : Promise.resolve({ items: [] }),
   ]);
+  if (viewId !== activeViewId) return;
 
   const templates = tplRes.items || [];
   const certs = certRes.items || [];
@@ -5585,6 +5618,7 @@ async function renderCertificatesTab(subMode = 'issue') {
 }
 
 async function renderDocumentsTab() {
+  const viewId = activeViewId;
   const gLabel = L('group', 'Group');
   const sLabel = L('subject', 'Subject');
   const canManage = hasPerm('documents:manage');
@@ -5596,6 +5630,7 @@ async function renderDocumentsTab() {
     canManage ? apiList('/api/groups?limit=100') : Promise.resolve({ items: [] }),
     canManage ? apiList('/api/subjects?limit=100') : Promise.resolve({ items: [] }),
   ]);
+  if (viewId !== activeViewId) return;
 
   const gOpts = (groupsRes.items || []).map((g) => `<option value="${g.id}">${escapeHtml(g.name)} ${g.section ? `(${escapeHtml(g.section)})` : ''}</option>`).join('');
   const sOpts = (subjectsRes.items || []).map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
@@ -5687,11 +5722,13 @@ async function renderDocumentsTab() {
 }
 
 async function renderReportsTab() {
+  const viewId = activeViewId;
   setHeader('Reports, Exports & Activity Log', 'Export CSV/PDF reports, download data exports, and audit changes');
 
   const logsRes = hasPerm('activity:read')
     ? await apiRequest('/api/reports/activity-logs?limit=50')
     : { items: [] };
+  if (viewId !== activeViewId) return;
 
   const fmtLogTime = (raw) => {
     if (!raw) return 'N/A';
@@ -5785,6 +5822,7 @@ async function renderReportsTab() {
 }
 
 async function renderCalendarTab() {
+  const viewId = activeViewId;
   const canManageEvents = hasPerm('calendar:manage');
   const canToggleHoliday = hasPerm('settings:write');
   const gLabel = L('group', 'Group');
@@ -5794,6 +5832,7 @@ async function renderCalendarTab() {
     apiRequest('/api/calendar'),
     canManageEvents ? apiList('/api/groups?limit=100') : Promise.resolve({ items: [] }),
   ]);
+  if (viewId !== activeViewId) return;
 
   const gOpts = (groupsRes.items || [])
     .map((g) => `<option value="${g.id}">${escapeHtml(g.name)} ${g.section ? `(${escapeHtml(g.section)})` : ''}</option>`)
@@ -6219,7 +6258,12 @@ function prependSubTabs(tabs, activeId, stateKey) {
   });
 }
 
+// Ignore late responses when another sidebar or sub-tab selection has taken over.
+let activeViewId = 0;
 async function loadActiveTab() {
+  const viewId = ++activeViewId;
+  const container = document.getElementById('viewContainer');
+  container.setAttribute('aria-busy', 'true');
   recordEditors.clear();
   manual.start();
   try {
@@ -6236,6 +6280,7 @@ async function loadActiveTab() {
       if (activeSub === 'teachers') await renderUsersTab('teacher');
       else if (activeSub === 'admins') await renderUsersTab('admin');
       else await renderStudentsTab();
+      if (viewId !== activeViewId) return;
       prependSubTabs(subTabs, activeSub, 'peopleSubTab');
     } else if (state.activeTab === 'academics' || state.activeTab === 'groups' || state.activeTab === 'subjects' || state.activeTab === 'timetable' || state.activeTab === 'syllabus') {
       const subTabs = [];
@@ -6247,11 +6292,12 @@ async function loadActiveTab() {
       if (hasPerm('syllabus:read')) subTabs.push({ id: 'syllabus', label: 'Syllabus' });
       if (hasPerm('groups:read') && manual.enabled()) subTabs.push({ id: 'whatsapp', label: 'WhatsApp groups' });
       const activeSub = subTabs.some((t) => t.id === state.academicsSubTab) ? state.academicsSubTab : subTabs[0]?.id;
-      if (activeSub === 'whatsapp') { setHeader('WhatsApp groups', 'Class and parent chats'); await manual.refresh(); manual.groupPage(); }
+      if (activeSub === 'whatsapp') { setHeader('WhatsApp groups', 'Class and parent chats'); await manual.refresh(); if (viewId !== activeViewId) return; manual.groupPage(); }
       else if (activeSub === 'subjects') await renderGroupsTab('subjects');
       else if (activeSub === 'timetable') await renderTimetableTab();
       else if (activeSub === 'syllabus') await renderSyllabusTab();
       else await renderGroupsTab('groups');
+      if (viewId !== activeViewId) return;
       prependSubTabs(subTabs, activeSub, 'academicsSubTab');
     } else if (state.activeTab === 'calendar') {
       await renderCalendarTab();
@@ -6262,6 +6308,7 @@ async function loadActiveTab() {
       ];
       const activeSub = subTabs.some((t) => t.id === state.slotsSubTab) ? state.slotsSubTab : 'ptm';
       await renderPtmTab(activeSub);
+      if (viewId !== activeViewId) return;
       prependSubTabs(subTabs, activeSub, 'slotsSubTab');
     } else if (state.activeTab === 'attendance') {
       await renderAttendanceTab();
@@ -6272,6 +6319,7 @@ async function loadActiveTab() {
       const activeSub = subTabs.some((t) => t.id === state.tasksSubTab) ? state.tasksSubTab : subTabs[0]?.id;
       if (activeSub === 'quizzes') await renderQuizzesTab();
       else await renderAssignmentsTab();
+      if (viewId !== activeViewId) return;
       prependSubTabs(subTabs, activeSub, 'tasksSubTab');
     } else if (state.activeTab === 'results' || state.activeTab === 'exams') {
       const subTabs = [
@@ -6280,6 +6328,7 @@ async function loadActiveTab() {
       ];
       const activeSub = subTabs.some((t) => t.id === state.resultsSubTab) ? state.resultsSubTab : 'exams';
       await renderResultsTab(activeSub);
+      if (viewId !== activeViewId) return;
       prependSubTabs(subTabs, activeSub, 'resultsSubTab');
     } else if (state.activeTab === 'communication' || state.activeTab === 'notices' || state.activeTab === 'documents' || state.activeTab === 'certificates') {
       const subTabs = [];
@@ -6296,6 +6345,7 @@ async function loadActiveTab() {
       else if (activeSub === 'certificates') await renderCertificatesTab('issue');
       else if (activeSub === 'cert_templates') await renderCertificatesTab('templates');
       else await renderNoticesTab();
+      if (viewId !== activeViewId) return;
       prependSubTabs(subTabs, activeSub, 'communicationSubTab');
     } else if (state.activeTab === 'fees') {
       await renderFeesTab();
@@ -6308,12 +6358,14 @@ async function loadActiveTab() {
       if (hasPerm('settings:write')) subTabs.push({ id: 'settings', label: 'Institute Settings' });
       if (hasPerm('settings:write')) subTabs.push({ id: 'integrations', label: 'Integrations' });
       const activeSub = subTabs.some((t) => t.id === state.accountSubTab) ? state.accountSubTab : subTabs[0]?.id;
-      if (activeSub === 'integrations') { setHeader('Integrations', 'WhatsApp and manual UPI payments'); await manual.refresh(); manual.settings(); }
+      if (activeSub === 'integrations') { setHeader('Integrations', 'WhatsApp and manual UPI payments'); await manual.refresh(); if (viewId !== activeViewId) return; manual.settings(); }
       else if (activeSub === 'settings') await renderSettings();
       else await renderAccount();
+      if (viewId !== activeViewId) return;
       prependSubTabs(subTabs, activeSub, 'accountSubTab');
     }
-    const container = document.getElementById('viewContainer');
+    if (viewId !== activeViewId) return;
+    container.setAttribute('aria-busy', 'false');
     manual.extras();
     enhanceSelects(container);
     enhanceFileInputs(container);
@@ -6321,7 +6373,12 @@ async function loadActiveTab() {
     enhanceDateInputs(container);
     enhanceAllTables(container);
   } catch (err) {
+    if (viewId !== activeViewId) return;
+    container.innerHTML = '<div class="card" role="alert"><p>Could not load this page.</p><button class="card-text-link primary" type="button">Try again</button></div>';
+    container.querySelector('button').addEventListener('click', loadActiveTab);
     showFeedback(err.message || 'Failed to load view', 'error');
+  } finally {
+    if (viewId === activeViewId) container.setAttribute('aria-busy', 'false');
   }
 }
 

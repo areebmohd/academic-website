@@ -4,7 +4,7 @@
         <h2 id="message">Connecting&hellip;</h2>
         <p id="hint">Checking portal availability.</p>
       </div>
-      <a id="openPortal" href="/signin.html">Open sign-in directly</a>
+      <a id="openPortal" href="PORTAL_ORIGIN/">Open sign-in directly</a>
     </div>
   </section>
   <style>
@@ -30,7 +30,7 @@
         window.location.replace(link.href);
       }
 
-      // Keep the local sign-in page accessible even if readiness checks stall.
+      // Open the portal directly even if readiness checks stall.
       setTimeout(openPortal, 20000);
       setTimeout(() => {
         if (opening) return;

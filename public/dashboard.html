@@ -63,8 +63,9 @@
       </header>
 
       <section class="content">
-        <div id="viewContainer">
-          <div class="card">Loading your workspace...</div>
+        <div id="viewContainer" aria-busy="true"></div>
+        <div class="view-loading" role="status">
+          <span aria-hidden="true"></span>Loading&hellip;
         </div>
       </section>
     </main>
