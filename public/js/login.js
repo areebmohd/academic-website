@@ -70,9 +70,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     btn.addEventListener('click', () => {
       const role = btn.dataset.demoRole;
       identifierInput.value = `${role}@${instituteType}.edu`;
-      passwordInput.value = 'Password123';
+      passwordInput.value = '';
       errorBox.classList.remove('show');
-      loginBtn.focus();
+      passwordInput.focus();
     });
   });
 

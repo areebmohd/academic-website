@@ -53,7 +53,7 @@
         <div class="form-group">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
             <label for="password" style="margin-bottom:0;">Password</label>
-            <button type="button" id="forgotBtn" class="card-text-link primary" style="font-size:12px;">
+            <button type="button" hidden id="forgotBtn" class="card-text-link primary" style="font-size:12px;">
               Forgot Password?
             </button>
           </div>
@@ -72,6 +72,7 @@
       </form>
 
       <div id="demoBox" class="demo-box" style="display: none;">
+        <p>Choose a role and enter your access password. Use sample data only. Changes reset on restart.</p>
         <div class="demo-role-row">
           <button type="button" class="card-text-link primary demo-role-btn" data-demo-role="student">Student</button>
           <button type="button" class="card-text-link primary demo-role-btn" data-demo-role="teacher">Teacher</button>

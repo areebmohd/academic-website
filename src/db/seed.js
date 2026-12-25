@@ -122,7 +122,7 @@ const STUDENT_NAMES = [
   'Diya Iyer',
 ];
 
-async function seedPreset(type = 'school') {
+async function seedPreset(type = 'school', passwords) {
   const validType = ['school', 'tuition', 'college'].includes(type) ? type : 'school';
   await runMigrations();
 
@@ -134,7 +134,7 @@ async function seedPreset(type = 'school') {
 
   const preset = getPreset(validType);
   const sample = PRESET_SAMPLES[validType];
-  const passHash = bcrypt.hashSync('Password123', 10);
+  const [adminHash, teacherHash, studentHash] = (passwords || Array(3).fill('Password123')).map(p => bcrypt.hashSync(p, 10));
 
   await sequelize.transaction(async (t) => {
     for (const r of ['admin', 'teacher', 'student']) {
@@ -167,11 +167,11 @@ async function seedPreset(type = 'school') {
 
     // 2 Admins
     const adminUser = await User.create(
-      { name: 'Primary Admin', email: `admin@${validType}.edu`, phone: '9000000001', password_hash: passHash },
+      { name: 'Primary Admin', email: `admin@${validType}.edu`, phone: '9000000001', password_hash: adminHash },
       { transaction: t }
     );
     const adminUser2 = await User.create(
-      { name: 'Meera Kulkarni', email: `admin2@${validType}.edu`, phone: '9000000011', password_hash: passHash },
+      { name: 'Meera Kulkarni', email: `admin2@${validType}.edu`, phone: '9000000011', password_hash: adminHash },
       { transaction: t }
     );
     await UserRole.create({ user_id: adminUser.id, role_id: adminRole.id }, { transaction: t });
@@ -179,19 +179,19 @@ async function seedPreset(type = 'school') {
 
     // 4 Teachers (teacher2 also has admin role)
     const teacher1 = await User.create(
-      { name: 'Prof. Aarav Mehta', email: `teacher@${validType}.edu`, phone: '9000000002', password_hash: passHash },
+      { name: 'Prof. Aarav Mehta', email: `teacher@${validType}.edu`, phone: '9000000002', password_hash: teacherHash },
       { transaction: t }
     );
     const teacher2 = await User.create(
-      { name: 'Dr. Kavita Rao', email: `teacher2@${validType}.edu`, phone: '9000000003', password_hash: passHash },
+      { name: 'Dr. Kavita Rao', email: `teacher2@${validType}.edu`, phone: '9000000003', password_hash: teacherHash },
       { transaction: t }
     );
     const teacher3 = await User.create(
-      { name: 'Mr. Vikram Deshmukh', email: `teacher3@${validType}.edu`, phone: '9000000004', password_hash: passHash },
+      { name: 'Mr. Vikram Deshmukh', email: `teacher3@${validType}.edu`, phone: '9000000004', password_hash: teacherHash },
       { transaction: t }
     );
     const teacher4 = await User.create(
-      { name: 'Ms. Ritu Sharma', email: `teacher4@${validType}.edu`, phone: '9000000005', password_hash: passHash },
+      { name: 'Ms. Ritu Sharma', email: `teacher4@${validType}.edu`, phone: '9000000005', password_hash: teacherHash },
       { transaction: t }
     );
     await UserRole.create({ user_id: teacher1.id, role_id: teacherRole.id }, { transaction: t });
@@ -279,7 +279,7 @@ async function seedPreset(type = 'school') {
       const email = idx === 1 ? `student@${validType}.edu` : `student${idx}@${validType}.edu`;
       const phone = `90000001${String(idx).padStart(2, '0')}`;
       const stuUser = await User.create(
-        { name: STUDENT_NAMES[i], email, phone, password_hash: passHash },
+        { name: STUDENT_NAMES[i], email, phone, password_hash: studentHash },
         { transaction: t }
       );
       await UserRole.create({ user_id: stuUser.id, role_id: studentRole.id }, { transaction: t });
@@ -671,7 +671,7 @@ async function seedPreset(type = 'school') {
     saveConfigFile(formatSettingsRow(setting));
   });
 
-  console.log(`Seeded "${validType}" preset (${sample.name}): 2 admins, 4 teachers, 10 students (password: Password123).`);
+  console.log(`Seeded "${validType}" preset (${sample.name}): 2 admins, 4 teachers, 10 students.`);
 }
 
 if (require.main === module) {
