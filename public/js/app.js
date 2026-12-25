@@ -1817,6 +1817,42 @@ async function renderTimetableTab() {
   }
 }
 
+function academicProfileHtml(profile) {
+  const student = profile.studentProfile;
+  const teaching = profile.teachingGroups;
+  if (!student && !teaching) return '';
+
+  const field = (label, value) => `<div class="profile-field">
+    <span>${escapeHtml(label)}</span><strong>${escapeHtml(value || 'Not specified')}</strong>
+  </div>`;
+  const groupRow = (group, session) => {
+    const subjects = (group.subjects || []).map(s => s.name).sort().join(', ');
+    return `<div class="profile-grid" style="margin-top:14px">
+      ${field(L('group', 'Class'), group.name)}
+      ${field(L('section', 'Section'), group.section)}
+      ${field(L('session', 'Academic Session'), session || group.academic_session)}
+      ${field(L('subjectPlural', 'Subjects'), subjects || 'None assigned')}
+    </div>`;
+  };
+  const enrollments = (student?.enrollments || []).filter(e => e.group);
+  return `<section class="card">
+    <div class="card-header">
+      <h3>${student ? 'Academic Details' : 'Teaching Assignments'}</h3>
+      <span class="badge badge-info">Read only</span>
+    </div>
+    <div class="profile-grid">
+      ${field('Sign-in Email', profile.email)}
+      ${student ? field(L('rollLabel', 'Roll Number'), student.roll_number) : ''}
+      ${field('Account Status', profile.is_active ? 'Active' : 'Inactive')}
+    </div>
+    ${student ? enrollments.map(e => groupRow(e.group, e.academic_session)).join('') ||
+      '<p class="muted">No active enrollments.</p>' : ''}
+    ${teaching ? teaching.map(g => groupRow(g)).join('') ||
+      '<p class="muted">No teaching assignments yet.</p>' : ''}
+    <p class="muted" style="margin:14px 0 0">Contact your administrator to correct these details.</p>
+  </section>`;
+}
+
 async function renderAccount() {
   const viewId = activeViewId;
   const res = await apiRequest('/api/profile');
@@ -1849,6 +1885,7 @@ async function renderAccount() {
     .join('');
 
   document.getElementById('viewContainer').innerHTML = `
+    ${academicProfileHtml(p)}
     <div class="card">
       <div class="card-header">
         <h3>Personal Profile</h3>
@@ -1871,7 +1908,7 @@ async function renderAccount() {
         ${
           stu
             ? `
-          <div class="form-group"><label>${escapeHtml(L('rollLabel', 'Roll Number'))}</label><input name="roll_number" class="form-control" value="${escapeHtml(stu.roll_number)}" ${isAdmin ? '' : 'disabled'} /></div>
+          ${isAdmin ? `<div class="form-group"><label>${escapeHtml(L('rollLabel', 'Roll Number'))}</label><input name="roll_number" class="form-control" value="${escapeHtml(stu.roll_number)}" /></div>` : ''}
           <div class="form-group"><label>Date of Birth</label><input name="dob" type="date" class="form-control" value="${escapeHtml(stu.dob || '')}" /></div>
           <div class="form-group"><label>Address</label><input name="address" class="form-control" placeholder="e.g. 42 MG Road, Sector 14" value="${escapeHtml(stu.address || '')}" /></div>
           ${
