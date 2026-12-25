@@ -16,8 +16,8 @@ const router = express.Router();
 // These three paths are reserved by the demo seed. Real uploads always take precedence.
 const samples = new Map([
   ['sample-notes.pdf', ['Formula sheet', 'Average speed = distance / elapsed time', 'Force = mass x acceleration', 'Work = force x distance along the force']],
-  ['lab-manual.pdf', ['Lab manual', 'Measure the length and width of a sheet of paper three times.', 'Record all measurements in centimetres and calculate the mean of each dimension.', 'Estimate the area using the two means. Compare with a classmate and discuss measurement error.']],
-  ['pyq-set.pdf', ['Practice questions', '1. Factor the expression x^2 - 5x + 6.', '2. Find the gradient of the line joining (2, 3) and (5, 9).', '3. A rectangle has a perimeter of 30 cm and a width of 6 cm. Calculate its area.']],
+  ['lab-manual.pdf', ['Chemistry | Mole concept worksheet', '1. Calculate the number of moles in 36 g of water.', '2. Find the mass of 0.5 mol of carbon dioxide.', '3. Balance the equation for the formation of water from hydrogen and oxygen.']],
+  ['pyq-set.pdf', ['NEET Biology | Practice questions', '1. Compare the cell walls of plants and fungi.', '2. Which organelle produces most ATP during aerobic respiration?', '3. Explain how osmosis affects a plant cell in a dilute solution.']],
 ]);
 
 async function allowed(user, file, config) {

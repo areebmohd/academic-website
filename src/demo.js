@@ -20,7 +20,7 @@ async function start() {
   if (process.env.RENDER_EXTERNAL_URL) process.env.BASE_URL = process.env.RENDER_EXTERNAL_URL;
   const { seedPreset } = require('./db/seed');
   const { createApp } = require('./app');
-  await seedPreset('college', passwords);
+  await seedPreset('tuition', passwords);
   const app = express();
   app.get('/healthz', (_, res) => {
     res.set('Access-Control-Allow-Origin', '*').set('Cache-Control', 'no-store').json({ ready: true });

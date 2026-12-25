@@ -5,7 +5,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const errorBox = document.getElementById('loginError');
   const successBox = document.getElementById('loginSuccess');
   const loginBtn = document.getElementById('loginBtn');
-  let instituteType = 'college';
+  let instituteType = 'tuition';
   enhancePasswordInputs(document.body);
 
   try {
@@ -17,7 +17,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const cfg = status.config;
     if (cfg) {
-      instituteType = cfg.instituteType || 'school';
+      instituteType = cfg.instituteType || 'tuition';
       document.title = `${cfg.instituteName} | Sign In`;
       const heroLogoEl = document.getElementById('heroLogo');
       if (heroLogoEl) {
@@ -33,7 +33,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       document.getElementById('heroSchoolName').textContent = cfg.instituteName;
       const sessionEl = document.getElementById('heroSession');
       if (sessionEl) sessionEl.textContent = `${cfg.labels?.session || 'Session'} ${cfg.academicSession}`;
-      document.getElementById('heroFooter').textContent = `${cfg.instituteName} • ${cfg.instituteType.toUpperCase()} Portal`;
+      document.getElementById('heroFooter').textContent = `${cfg.instituteName} • ${cfg.instituteType === 'tuition' ? 'Coaching' : cfg.instituteType.toUpperCase()} Portal`;
       const gPlural = (cfg.labels?.groupPlural || 'groups').toLowerCase();
       document.getElementById('heroDesc').textContent = `Sign in to access your ${gPlural}, live timetable, attendance, fee receipts, exam results, and academic records.`;
     }
