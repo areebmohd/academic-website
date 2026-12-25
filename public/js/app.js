@@ -6327,9 +6327,9 @@ async function loadActiveTab() {
       }
       if (hasPerm('timetable:read')) subTabs.push({ id: 'timetable', label: 'Timetable' });
       if (hasPerm('syllabus:read')) subTabs.push({ id: 'syllabus', label: 'Syllabus' });
-      if (hasPerm('groups:read') && manual.enabled()) subTabs.push({ id: 'whatsapp', label: 'WhatsApp groups' });
+      if (manual.enabled() && (hasPerm('groups:read') || state.user.roles.includes('student'))) subTabs.push({ id: 'whatsapp', label: 'WhatsApp groups' });
       const activeSub = subTabs.some((t) => t.id === state.academicsSubTab) ? state.academicsSubTab : subTabs[0]?.id;
-      if (activeSub === 'whatsapp') { setHeader('WhatsApp groups', 'Class and parent chats'); await manual.refresh(); if (viewId !== activeViewId) return; manual.groupPage(); }
+      if (activeSub === 'whatsapp') { setHeader('WhatsApp groups', hasPerm('groups:read') ? 'Class and parent chats' : 'Join groups shared with you'); await manual.refresh(); if (viewId !== activeViewId) return; manual.groupPage(); }
       else if (activeSub === 'subjects') await renderGroupsTab('subjects');
       else if (activeSub === 'timetable') await renderTimetableTab();
       else if (activeSub === 'syllabus') await renderSyllabusTab();

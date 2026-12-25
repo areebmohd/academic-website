@@ -149,19 +149,24 @@ const manual = (() => {
   const join = item => item.invite ? `<a class="card-text-link primary" rel="noopener noreferrer" target="_blank" href="${html(item.invite)}">Join group</a>` : '';
   function groupPage() {
     const manage = hasPerm('groups:manage');
+    const staff = hasPerm('groups:read');
+    const empty = staff ? 'No groups linked yet. You can still choose a chat in WhatsApp.'
+      : 'No WhatsApp invitations have been shared with you yet.';
     byId('viewContainer').innerHTML = `<div class="card manual-stack"><div class="card-header"><h3>WhatsApp groups</h3>
       ${manage && groups.length ? action('Add group', () => editLink(), 'btn btn-primary') : ''}</div>
       ${links.map(item => {
         const g = groups.find(group => group.id === item.group_id);
-        return `<div class="manual-line manual-group"><div><strong>${html(item.name)}</strong><p class="muted">${html([g?.name,g?.section,item.audience,item.visible ? 'Join link visible' : 'Staff only'].filter(Boolean).join(' • '))}</p></div>
-          <div class="manual-group-actions">${action('Share update', () => compose('Please check the portal for updates.', null, item.id))}${join(item)}
+        const details = [g?.name, g?.section];
+        if (staff) details.push(item.audience, item.visible ? 'Join link visible' : 'Staff only');
+        return `<div class="manual-line manual-group"><div><strong>${html(item.name)}</strong><p class="muted">${html(details.filter(Boolean).join(' • '))}</p></div>
+          <div class="manual-group-actions">${join(item)}${staff ? action('Share update', () => compose('Please check the portal for updates.', null, item.id)) : ''}
           ${manage ? action('Edit', () => editLink(item)) + action('Remove', async () => {
             if (!confirm('Remove this link from the portal? The WhatsApp group will stay open.')) return;
             await send('/api/manual/groups/' + item.id, undefined, 'DELETE');
             await refresh();
             await done('Group removed');
           }, 'card-text-link danger') : ''}</div></div>`;
-      }).join('') || '<p class="muted">No groups linked yet. You can still choose a chat in WhatsApp.</p>'}</div>`;
+      }).join('') || `<p class="muted">${empty}</p>`}</div>`;
   }
   function phone(value) {
     if (!/^[+0-9 ()-]+$/.test(String(value || ''))) return '';
