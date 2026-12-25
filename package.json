@@ -4,6 +4,7 @@
   "description": "",
   "main": "src/server.js",
   "scripts": {
+    "postinstall": "node src/checkSqlite.js",
     "start": "node src/server.js",
     "migrate": "node src/db/migrate.js",
     "seed:school": "node src/db/seed.js school",
