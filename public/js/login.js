@@ -71,9 +71,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       markRole(btn);
       const role = btn.dataset.demoRole;
       identifierInput.value = `${role}@${instituteType}.edu`;
-      passwordInput.value = '';
+      passwordInput.type = 'password';
+      passwordInput.value = 'ApexDemo2026';
       errorBox.classList.remove('show');
-      passwordInput.focus();
+      loginBtn.focus();
     });
   });
 

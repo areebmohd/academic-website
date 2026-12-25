@@ -76,7 +76,9 @@ async function checkCertificateEligibility(studentId, template) {
 function resolveLocalUpload(webPath) {
   if (!webPath) return null;
   const clean = String(webPath).replace(/^\/?uploads\//, '');
-  const full = path.resolve(process.cwd(), process.env.UPLOAD_DIR || 'uploads', clean);
+  const root = require('./upload').getUploadDir();
+  const full = path.resolve(root, clean);
+  if (!full.startsWith(root + path.sep)) return null;
   return fs.existsSync(full) ? full : null;
 }
 

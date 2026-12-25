@@ -4,6 +4,8 @@ const { getPreset, ALL_MODULES } = require('./presets');
 const { Setting } = require('../db/models');
 
 function getConfigPath() {
+  const demo = require('../visitorDemos').currentDemo();
+  if (demo) return path.join(demo.dir, 'settings.json');
   return process.env.CONFIG_PATH
     ? path.resolve(process.cwd(), process.env.CONFIG_PATH)
     : path.resolve(process.cwd(), 'institute.config.json');

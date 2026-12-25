@@ -52,7 +52,12 @@ router.get('/csrf', (req, res) => {
   return res.json({ csrfToken });
 });
 
-router.post('/login', authLimiter, validateBody(loginSchema), async (req, res, next) => {
+function selectDemo(req, res, next) {
+  const demos = req.app.locals.visitorDemos;
+  return demos ? demos.login(req, res, next) : next();
+}
+
+router.post('/login', authLimiter, validateBody(loginSchema), selectDemo, async (req, res, next) => {
   try {
     const rawId = (req.validatedBody.identifier || req.validatedBody.email || '').trim();
     const { password } = req.validatedBody;
@@ -77,6 +82,8 @@ router.post('/login', authLimiter, validateBody(loginSchema), async (req, res, n
     const csrfToken = req.session.csrfToken;
     await new Promise((resolve, reject) => req.session.regenerate((err) => err ? reject(err) : resolve()));
     req.session.csrfToken = csrfToken;
+    const demo = require('../visitorDemos').currentDemo();
+    if (demo) req.session.demoId = demo.id;
     req.session.user = {
       id: user.id,
       tokenVersion: user.token_version,

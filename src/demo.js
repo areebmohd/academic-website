@@ -31,7 +31,9 @@ async function start() {
   });
   app.post(['/api/auth/forgot-password', '/api/auth/reset-password'], (_, res) =>
     res.status(403).json({ message: 'Password recovery is disabled for this preview.' }));
-  app.use(createApp());
+  const { createVisitorDemos } = require('./visitorDemos');
+  const { sequelize } = require('./db/sequelize');
+  app.use(createApp(await createVisitorDemos(dir, sequelize)));
   app.listen(Number(process.env.PORT || 3000), '0.0.0.0', () => console.log('Demo ready'));
 }
 

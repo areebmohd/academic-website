@@ -35,7 +35,7 @@ const salariesRoutes = require('./routes/salaries');
 const { Certificate } = require('./db/models');
 const { getEffectiveConfig } = require('./config/instituteConfig');
 
-function createApp() {
+function createApp(visitorDemos) {
   const app = express();
   const production = process.env.NODE_ENV === 'production';
   if (production && (!process.env.SESSION_SECRET || process.env.SESSION_SECRET.length < 32 || process.env.SESSION_SECRET.startsWith('change-this'))) {
@@ -56,7 +56,7 @@ function createApp() {
   app.use(
     session({
       secret: process.env.SESSION_SECRET || 'dev-change-this-secret-in-production',
-      store: production ? new SequelizeStore({ db: sequelize, tableName: 'sessions' }) : undefined,
+      store: production ? new SequelizeStore({ db: visitorDemos?.sessionDb || sequelize, tableName: 'sessions' }) : undefined,
       resave: false,
       saveUninitialized: false,
       cookie: {
@@ -68,6 +68,10 @@ function createApp() {
     })
   );
 
+  if (visitorDemos) {
+    app.locals.visitorDemos = visitorDemos;
+    app.use(visitorDemos.resume);
+  }
   app.use('/uploads', uploads);
   app.use(express.static(path.resolve(__dirname, '../public')));
 

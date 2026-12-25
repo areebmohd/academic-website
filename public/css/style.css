@@ -284,29 +284,16 @@ select:-webkit-autofill {
 }
 
 .demo-role-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 20px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-top: 16px;
 }
 
-.demo-role-btn {
-  min-height: 44px;
-  border-radius: 10px;
-  border: 1px solid #cad9ff;
-  background: #eef3ff;
-  color: #2445a2;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  padding: 0 2px;
-  cursor: pointer;
-}
-
-.demo-role-btn[aria-pressed="true"] {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: white;
+.demo-role-row .demo-role-btn {
+  min-height: 36px;
 }
 
 .mode-switch {

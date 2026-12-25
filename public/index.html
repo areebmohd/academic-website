@@ -32,7 +32,7 @@
     <div class="auth-card">
       <div class="auth-header">
         <h2>Welcome back</h2>
-        <p>Choose a demo role, then enter its password.</p>
+        <p>Select a demo role below to fill both fields.</p>
       </div>
 
       <div id="loginError" class="alert alert-error"></div>
@@ -71,11 +71,11 @@
         </button>
       </form>
       <div class="demo-role-row" role="group" aria-label="Demo sign-in options">
-        <button type="button" class="demo-role-btn" data-demo-role="admin" aria-pressed="false">Admin</button>
-        <button type="button" class="demo-role-btn" data-demo-role="teacher" aria-pressed="false">Teacher</button>
-        <button type="button" class="demo-role-btn" data-demo-role="student" aria-pressed="false">Student</button>
+        <button type="button" class="card-text-link primary demo-role-btn" data-demo-role="admin" aria-pressed="false">Admin</button>
+        <button type="button" class="card-text-link primary demo-role-btn" data-demo-role="teacher" aria-pressed="false">Teacher</button>
+        <button type="button" class="card-text-link primary demo-role-btn" data-demo-role="student" aria-pressed="false">Student</button>
       </div>
-      <p class="demo-box">Use sample data only. Changes reset on restart.</p>
+      <p class="demo-box">Use sample data only. Demo edits reset after an hour of inactivity or a server restart.</p>
     </div>
   </section>
 
@@ -125,6 +125,6 @@
   </div>
 
   <script src="/js/api.js"></script>
-  <script src="/js/login.js"></script>
+  <script src="/js/login.js?v=demo2"></script>
 </body>
 </html>
