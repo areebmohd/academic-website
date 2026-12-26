@@ -71,7 +71,7 @@ const manual = (() => {
     const local = saved.startsWith(prefix) ? saved.slice(prefix.length) : saved;
     byId('viewContainer').innerHTML = `<form class="card manual-stack" id="manualSettings">
       <h3>WhatsApp</h3>${check('whatsapp', 'Enable manual WhatsApp sharing', o.whatsapp)}
-      <p class="muted">Staff use their signed-in WhatsApp account. Manage class and parent groups under Academics.</p>
+      <p class="muted">Preview messages only. No WhatsApp account is connected.</p>
       <div class="manual-phone">
         <label for="institutePhone">Institute WhatsApp number (optional)</label>
         <div class="manual-phone-row">
@@ -82,7 +82,7 @@ const manual = (() => {
         </div>
         ${saved && local === saved ? '<p class="muted">The saved number includes a different country code. To change it, enter the new code and local number separately.</p>' : ''}
       </div>
-      <h3>UPI fee payments</h3>${check('upi','Accept manual UPI payments', o.upi)}
+      <h3>UPI fee payments</h3>${check('upi','Enable simulated UPI payments', o.upi)}
       <p class="muted">Sample details are locked. No money is transferred in this demo.</p>
       <div class="manual-grid">${field('vpa','Institute UPI ID', o.vpa, 'placeholder="institute@bank"')}
       ${field('payee','Account holder name', o.payee)}</div>
@@ -131,7 +131,7 @@ const manual = (() => {
       ${field('name','WhatsApp group name', item.name, 'required maxlength="100" placeholder="Semester 4 · Mathematics"')}
       <label>Audience<select class="form-control" name="audience">${option('students','Students')}${option('parents','Parents',item.audience === 'parents')}</select></label>
       <input type="hidden" name="invite" value=""><p class="muted">External invitations are disabled in this demo.</p>
-      ${check('visible','Show join link to enrolled students (student groups only)', item.visible)}
+      ${check('visible','Show sample group to enrolled students', item.visible)}
       <p class="muted">Parent invitations stay with staff. Use one entry per class, subject or parent chat.</p>
       ${primary('Save group')}`, async data => {
       await send('/api/manual/groups', { ...data, id: item.id, group_id: Number(data.group_id), visible: Boolean(data.visible) }, 'PUT');
@@ -147,20 +147,19 @@ const manual = (() => {
     invite.addEventListener('input', updateVisibility);
     updateVisibility();
   }
-  const join = item => item.invite ? `<a class="card-text-link primary" rel="noopener noreferrer" target="_blank" href="${html(item.invite)}">Join group</a>` : '';
   function groupPage() {
     const manage = hasPerm('groups:manage');
     const staff = hasPerm('groups:read');
-    const empty = staff ? 'No groups linked yet. You can still choose a chat in WhatsApp.'
+    const empty = staff ? 'No sample groups yet.'
       : 'No WhatsApp invitations have been shared with you yet.';
     byId('viewContainer').innerHTML = `<div class="card manual-stack"><div class="card-header"><h3>WhatsApp groups</h3>
       ${manage && groups.length ? action('Add group', () => editLink(), 'btn btn-primary') : ''}</div>
       ${links.map(item => {
         const g = groups.find(group => group.id === item.group_id);
         const details = [g?.name, g?.section];
-        if (staff) details.push(item.audience, item.visible ? 'Join link visible' : 'Staff only');
+        if (staff) details.push(item.audience, item.visible ? 'Group visible' : 'Staff only');
         return `<div class="manual-line manual-group"><div><strong>${html(item.name)}</strong><p class="muted">${html(details.filter(Boolean).join(' • '))}</p></div>
-          <div class="manual-group-actions">${manage ? '' : join(item)}${staff ? action('Share update', () => compose('Please check the portal for updates.', null, item.id), 'card-text-link share-update') : ''}
+          <div class="manual-group-actions">${staff ? action('Share update', () => compose('Please check the portal for updates.', null, item.id), 'card-text-link share-update') : ''}
           ${manage ? action('Edit', () => editLink(item)) + action('Remove', async () => {
             if (!confirm('Remove this link from the portal? The WhatsApp group will stay open.')) return;
             await send('/api/manual/groups/' + item.id, undefined, 'DELETE');
@@ -205,10 +204,10 @@ const manual = (() => {
   function extras() {
     if (!options.whatsapp) return;
     const view = byId('viewContainer');
-    if (state.activeTab === 'overview' && state.user.roles.includes('student') && !hasPerm('groups:read') && (links.length || options.phone)) {
+    if (state.activeTab === 'overview' && state.user.roles.includes('student') && !hasPerm('groups:read') && links.length) {
       view.insertAdjacentHTML('beforeend', `<div class="card manual-stack"><div class="card-header"><h3>My WhatsApp groups</h3>
-        ${options.phone ? `<a class="card-text-link primary" href="https://wa.me/${html(options.phone)}" target="_blank" rel="noopener noreferrer">Contact institute</a>` : ''}</div>
-        ${links.map(l => `<div class="manual-line"><strong>${html(l.name)}</strong>${join(l)}</div>`).join('')}</div>`);
+        </div>
+        ${links.map(l => `<div class="manual-line"><strong>${html(l.name)}</strong></div>`).join('')}</div>`);
     }
     if (!hasPerm('groups:read')) return;
     const tab = ({ academics: state.academicsSubTab, communication: state.communicationSubTab, tasks: state.tasksSubTab,
@@ -263,7 +262,7 @@ const manual = (() => {
         (fee.due_date ? ' due on ' + fee.due_date : '') + '.' : 'Payment received for ' + fee.title + '. Your receipt is available in the portal.';
       return direct(fee.student, message, inline);
     }
-    if (options.upi && balance > 0 && !pending.has(fee.id)) return action('Pay by UPI', () => pay(fee, balance), 'row-action-item');
+    if (options.upi && balance > 0 && !pending.has(fee.id)) return action('Simulate UPI payment', () => pay(fee, balance), 'row-action-item');
     return '';
   }
   async function review(item) {

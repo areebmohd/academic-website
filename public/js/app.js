@@ -971,14 +971,14 @@ async function renderStudentsTab() {
             <button type="button" id="openBulkPromoteBtn" class="card-text-link primary">Bulk Promote</button>
           </div>
         </div>
-        <form id="enrollStudentForm" class="form-grid">
-          <div class="form-group"><label>Full Name</label><input name="name" class="form-control" placeholder="e.g. Aashutosh Kumar" required /></div>
-          <div class="form-group"><label>Email</label><input name="email" type="email" class="form-control" placeholder="e.g. student@institute.edu" required /></div>
-          <div class="form-group"><label>Phone</label><input name="phone" class="form-control" placeholder="e.g. 9876543210" /></div>
+        <form autocomplete="off" id="enrollStudentForm" class="form-grid">
+          <div class="form-group"><label>Fictional name</label><input name="name" class="form-control" placeholder="e.g. Aashutosh Kumar" required /></div>
+          <div class="form-group"><label>Email</label><span class="muted">Sample email generated automatically</span></div>
+          <div class="form-group"><label>Phone</label><input disabled name="phone" class="form-control" placeholder="Sample only" /></div>
           <div class="form-group"><label>${escapeHtml(rollLabel)}</label><input name="roll_number" class="form-control" placeholder="e.g. ACI-001" required /></div>
           <div class="form-group"><label>${escapeHtml(gLabel)}</label><select name="group_id" class="form-control"><option value="">Select ${escapeHtml(gLabel)}</option>${groupOpts}</select></div>
-          ${showParent ? `<div class="form-group"><label>${escapeHtml(guardLabel)} Name</label><input name="guardian_name" class="form-control" placeholder="e.g. Rajesh Kumar" /></div>` : ''}
-          ${showParent ? `<div class="form-group"><label>${escapeHtml(guardLabel)} Phone</label><input name="guardian_phone" class="form-control" placeholder="e.g. 9876543211" /></div>` : ''}
+          ${showParent ? `<div class="form-group"><label>${escapeHtml(guardLabel)} Name</label><input disabled name="guardian_name" class="form-control" placeholder="Sample only" /></div>` : ''}
+          ${showParent ? `<div class="form-group"><label>${escapeHtml(guardLabel)} Phone</label><input disabled name="guardian_phone" class="form-control" placeholder="Sample only" /></div>` : ''}
           <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Enroll Student</button></div>
         </form>
       </div>
@@ -1282,10 +1282,10 @@ async function renderUsersTab(roleFilter = null) {
   document.getElementById('viewContainer').innerHTML = `
     <div class="card">
       <div class="card-header"><h3>${formTitle}</h3></div>
-      <form id="createStaffForm" class="form-grid">
-        <div class="form-group"><label>Full Name</label><input name="name" class="form-control" placeholder="e.g. Prof. Aarav Mehta" required /></div>
-        <div class="form-group"><label>Email</label><input name="email" type="email" class="form-control" placeholder="e.g. teacher@institute.edu" required /></div>
-        <div class="form-group"><label>Phone</label><input name="phone" class="form-control" placeholder="e.g. 9876543210" /></div>
+      <form autocomplete="off" id="createStaffForm" class="form-grid">
+        <div class="form-group"><label>Fictional name</label><input name="name" class="form-control" placeholder="e.g. Prof. Aarav Mehta" required /></div>
+        <div class="form-group"><label>Email</label><span class="muted">Sample email generated automatically</span></div>
+        <div class="form-group"><label>Phone</label><input disabled name="phone" class="form-control" placeholder="Sample only" /></div>
         <div class="form-group" style="grid-column:1 / -1;">
           <label>Assign Roles</label>
           <div class="role-check-group">
@@ -1367,10 +1367,10 @@ async function renderUsersTab(roleFilter = null) {
           </div>
           <button type="submit" class="btn btn-secondary btn-sm">Upload Photo</button>
         </form>
-        <form id="editUsrForm" class="form-grid">
+        <form autocomplete="off" id="editUsrForm" class="form-grid">
           <div class="form-group"><label>Name</label><input name="name" class="form-control" value="${escapeHtml(u.name)}" required /></div>
-          <div class="form-group"><label>Email</label><input name="email" type="email" class="form-control" value="${escapeHtml(u.email)}" required /></div>
-          <div class="form-group"><label>Phone</label><input name="phone" class="form-control" placeholder="e.g. 9876543210" value="${escapeHtml(u.phone || '')}" /></div>
+          <div class="form-group"><label>Email</label><input disabled name="email" type="email" class="form-control" value="${escapeHtml(u.email)}" required /></div>
+          <div class="form-group"><label>Phone</label><input disabled name="phone" class="form-control" placeholder="Sample only" value="${escapeHtml(u.phone || '')}" /></div>
           <div class="form-group">
             <label>Account Status</label>
             <select name="is_active" class="form-control">
@@ -1863,20 +1863,20 @@ async function renderAccount() {
         </div>
         <button type="submit" class="card-text-link primary" style="margin-top:20px;">Update Photo</button>
       </form>
-      <form id="profileForm" class="form-grid">
-        <div class="form-group"><label>Full Name</label><input name="name" class="form-control" value="${escapeHtml(p.name)}" required /></div>
-        <div class="form-group"><label>Phone</label><input name="phone" class="form-control" placeholder="e.g. 9876543210" value="${escapeHtml(p.phone || '')}" /></div>
+      <form autocomplete="off" id="profileForm" class="form-grid">
+        <div class="form-group"><label>Fictional name</label><input name="name" class="form-control" value="${escapeHtml(p.name)}" required /></div>
+        <div class="form-group"><label>Phone</label><input disabled name="phone" class="form-control" placeholder="Sample only" value="${escapeHtml(p.phone || '')}" /></div>
         ${
           stu
             ? `
           ${isAdmin ? `<div class="form-group"><label>${escapeHtml(L('rollLabel', 'Roll Number'))}</label><input name="roll_number" class="form-control" value="${escapeHtml(stu.roll_number)}" /></div>` : ''}
-          <div class="form-group"><label>Date of Birth</label><input name="dob" type="date" class="form-control" value="${escapeHtml(stu.dob || '')}" /></div>
-          <div class="form-group"><label>Address</label><input name="address" class="form-control" placeholder="e.g. 42 MG Road, Sector 14" value="${escapeHtml(stu.address || '')}" /></div>
+          <div class="form-group"><label>Date of Birth</label><input disabled name="dob" type="text" class="form-control" value="${escapeHtml(stu.dob || '')}" /></div>
+          <div class="form-group"><label>Address</label><input disabled name="address" class="form-control" placeholder="Sample only" value="${escapeHtml(stu.address || '')}" /></div>
           ${
             state.config.parentContact
               ? `
-            <div class="form-group"><label>${escapeHtml(L('guardianLabel', 'Guardian'))} Name</label><input name="guardian_name" class="form-control" placeholder="e.g. Rajesh Kumar" value="${escapeHtml(stu.guardian_name || '')}" /></div>
-            <div class="form-group"><label>${escapeHtml(L('guardianLabel', 'Guardian'))} Phone</label><input name="guardian_phone" class="form-control" placeholder="e.g. 9876543211" value="${escapeHtml(stu.guardian_phone || '')}" /></div>
+            <div class="form-group"><label>${escapeHtml(L('guardianLabel', 'Guardian'))} Name</label><input disabled name="guardian_name" class="form-control" placeholder="Sample only" value="${escapeHtml(stu.guardian_name || '')}" /></div>
+            <div class="form-group"><label>${escapeHtml(L('guardianLabel', 'Guardian'))} Phone</label><input disabled name="guardian_phone" class="form-control" placeholder="Sample only" value="${escapeHtml(stu.guardian_phone || '')}" /></div>
           `
               : ''
           }
@@ -1996,7 +1996,7 @@ function renderSettings() {
     .join('');
 
   document.getElementById('viewContainer').innerHTML = `
-    <form id="settingsForm">
+    <form autocomplete="off" id="settingsForm">
       <div class="card">
         <div class="card-header">
           <h3>Institute Details</h3>
@@ -2015,8 +2015,8 @@ function renderSettings() {
           <button type="button" id="uploadInstituteLogoBtn" class="card-text-link primary" style="margin-top:20px;">Update Logo</button>
         </div>
         <div class="form-grid" style="align-items:start;">
-          <div class="form-group"><label>Institute Name</label><input name="instituteName" class="form-control" value="${escapeHtml(c.instituteName)}" required /></div>
-          <div class="form-group"><label>Short Code</label><input name="shortCode" class="form-control" maxlength="8" value="${escapeHtml(c.shortCode)}" required /></div>
+          <div class="form-group"><label>Institute Name</label><input disabled name="instituteName" class="form-control" value="${escapeHtml(c.instituteName)}" required /></div>
+          <div class="form-group"><label>Short Code</label><input disabled name="shortCode" class="form-control" maxlength="8" value="${escapeHtml(c.shortCode)}" required /></div>
           <div class="form-group"><label>Academic Session</label><input name="academicSession" class="form-control" value="${escapeHtml(c.academicSession)}" required /></div>
           <div class="form-group">
             <label>Grading System</label>
@@ -2026,8 +2026,8 @@ function renderSettings() {
               <option value="cgpa" ${c.grading === 'cgpa' ? 'selected' : ''}>CGPA</option>
             </select>
           </div>
-          <div class="form-group"><label>Phone</label><input name="phone" class="form-control" placeholder="e.g. +91 98765 43210" value="${escapeHtml(c.phone || '')}" /></div>
-          <div class="form-group"><label>Email</label><input name="email" type="email" class="form-control" placeholder="e.g. info@institute.edu" value="${escapeHtml(c.email || '')}" /></div>
+          <div class="form-group"><label>Phone</label><input disabled name="phone" class="form-control" placeholder="Sample only" value="${escapeHtml(c.phone || '')}" /></div>
+          <div class="form-group"><label>Email</label><input disabled name="email" type="email" class="form-control" placeholder="Sample only" value="${escapeHtml(c.email || '')}" /></div>
           <div class="settings-contact-fields" style="grid-column:span 2;display:grid;grid-template-columns:1fr 1.5fr;gap:16px;align-items:start;">
             <div class="form-group"><label>Low Attendance (%)</label><input name="lowAttendanceThreshold" type="number" class="form-control" value="${c.lowAttendanceThreshold}" min="1" max="100" required /></div>
             <div class="form-group">
@@ -2041,7 +2041,7 @@ function renderSettings() {
               </label>
             </div>
           </div>
-          <div class="form-group" style="grid-column:1 / -1;"><label>Address</label><input name="address" class="form-control" placeholder="e.g. 123 Academic Enclave, New Delhi" value="${escapeHtml(c.address || '')}" /></div>
+          <div class="form-group" style="grid-column:1 / -1;"><label>Address</label><input disabled name="address" class="form-control" placeholder="Sample only" value="${escapeHtml(c.address || '')}" /></div>
           ${
             c.logoPath || c.signaturePath
               ? `<div class="form-group" style="grid-column:1 / -1;display:flex;gap:18px;flex-wrap:wrap;align-items:center;">

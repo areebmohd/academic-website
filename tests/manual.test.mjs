@@ -119,3 +119,19 @@ it('keeps evidence private and allows review after disabling new payments', asyn
   await admin(url, { action: 'approve', verified: true }, 'post').expect(200);
   expect((await fee.reload()).status).toBe('paid');
 });
+
+it('uses sample contact data for public demo profiles and new accounts', async () => {
+  app.locals.demo = { accounts: new Map() };
+  try {
+    const before = (await get(student, 'profile')).body.profile;
+    await student('profile', { phone: '1234567890' }).expect(200);
+    expect((await get(student, 'profile')).body.profile.phone).toBe(before.phone);
+    await admin('users', { name: 'Sample Staff', roles: ['teacher'], email: 'visitor@example.org',
+      phone: '1234567890' }, 'post').expect(201);
+    const account = await db.User.findOne({ where: { name: 'Sample Staff' } });
+    expect(account.email.endsWith('@example.invalid')).toBe(true);
+    expect(account.phone).toBeFalsy();
+  } finally {
+    delete app.locals.demo;
+  }
+});

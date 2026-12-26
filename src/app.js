@@ -35,6 +35,14 @@ const salariesRoutes = require('./routes/salaries');
 const { Certificate } = require('./db/models');
 const { getEffectiveConfig } = require('./config/instituteConfig');
 
+function stripDemoDetails(req, res, next) {
+  if (req.app.locals.demo && req.body) {
+    for (const key of ['email', 'phone', 'dob', 'address', 'guardian_name', 'guardian_phone',
+      'guardian_email', 'instituteName', 'shortCode']) delete req.body[key];
+  }
+  next();
+}
+
 function createApp() {
   const app = express();
   const production = process.env.NODE_ENV === 'production';
@@ -80,8 +88,14 @@ function createApp() {
     }
     next();
   });
-  app.post('/api/users', (req, res, next) => {
-    if (app.locals.demo && req.body) req.body.password = require('node:crypto').randomUUID();
+  // The public demo is shared. Keep sample contact details fixed even for direct API calls.
+  app.put(['/api/profile', '/api/users/:id', '/api/settings'], stripDemoDetails);
+  app.post('/api/users', stripDemoDetails, (req, res, next) => {
+    if (app.locals.demo && req.body) {
+      const { randomUUID } = require('node:crypto');
+      req.body.email = 'sample-' + randomUUID() + '@example.invalid';
+      req.body.password = randomUUID();
+    }
     next();
   });
 

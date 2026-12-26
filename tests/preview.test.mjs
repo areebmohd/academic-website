@@ -17,3 +17,12 @@ it('publishes a role picker and dashboard with all scripts on the same site', ()
     expect(read(src.slice(1).split('?')[0]).length).toBeGreaterThan(0);
   }
 });
+
+it('keeps external contact and payment actions out of the sample dashboard', () => {
+  const manual = readFileSync('public/js/manual.js', 'utf8');
+  expect(manual).not.toContain('wa.me/');
+  expect(manual).not.toContain('Join group');
+  expect(manual).toContain('Simulate UPI payment');
+  const app = readFileSync('public/js/app.js', 'utf8');
+  expect(app).not.toMatch(/<input name="(email|phone|guardian_phone|dob|address)"/);
+});
