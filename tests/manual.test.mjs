@@ -43,6 +43,7 @@ const options = { whatsapp: true, phone: '919999999999', prefix: '91', upi: true
 const get = (who, path) => who(path, undefined, 'get');
 
 it('isolates settings and restricts group invitations to active students', async () => {
+  await admin('manual', { ...options, whatsapp: false }).expect(200);
   await get(student, 'manual/groups').expect(403);
   await teacher('manual', options).expect(403);
   await admin('manual', options).expect(200);

@@ -62,7 +62,11 @@ it('updates only the owner?s pending leave and restricts staff attendance edits'
 
 it('recalculates unpaid balances but protects fees with payments and paid salaries', async () => {
   const data = { title: 'Term fees', total_amount: 5000, discount_amount: 250, due_date: '2027-01-01' };
-  const fee = await db.FeeAssignment.findOne({ where: { paid_amount: 0 } });
+  const pending = await db.UpiClaim.findOne({ where: { status: 'pending' } });
+  await admin('fees/assignments/' + pending.fee_assignment_id, data).expect(409);
+  const fee = await db.FeeAssignment.create({
+    title: 'Unpaid test fee', student_id: 1, total_amount: 500, net_amount: 500, paid_amount: 0, status: 'pending',
+  });
   const changed = await admin('fees/assignments/' + fee.id, data).expect(200);
   expect(changed.body.item.net_amount).toBe(4750);
   const payment = await db.Payment.findOne();
