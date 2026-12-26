@@ -1,58 +1,22 @@
-    <div class="auth-card" style="text-align:center">
-      <div id="ring" aria-hidden="true"></div>
-      <div class="auth-header" role="status" aria-live="polite">
-        <h2 id="message">Connecting&hellip;</h2>
-        <p id="hint">Checking portal availability.</p>
+    <div class="auth-card">
+      <div class="auth-header">
+        <h2>Explore the demo</h2>
+        <p>Academic Website is a school and coaching management system. Apex Coaching Institute is a fictional example.</p>
       </div>
-      <a id="openPortal" href="PORTAL_ORIGIN/">Open sign-in directly</a>
+      <p class="demo-box" style="margin:0 0 20px">Choose a sample role on the next page. No registration or payment is needed. Use fictional data only.</p>
+      <a class="btn btn-primary btn-full" href="PORTAL_ORIGIN/">Open interactive demo</a>
+      <p class="demo-box" style="overflow-wrap:anywhere">Hosted at PORTAL_ORIGIN</p>
+      <p class="demo-box" id="status" role="status">Checking demo availability...</p>
     </div>
   </section>
-  <style>
-    #ring { width:48px;height:48px;border:4px solid #e0eaff;border-top-color:#315af5;
-      border-radius:50%;margin:14px auto 26px;animation:rotateRing .85s linear infinite }
-    @keyframes rotateRing { to { transform:rotate(360deg) } }
-    @media(prefers-reduced-motion:reduce){ #ring { animation:none } }
-    #hint { line-height:1.6 }
-    #openPortal { display:inline-block;padding:12px 16px;color:#2445a2;
-      font-size:14px;font-weight:650;text-underline-offset:3px }
-  </style>
   <script>
-    (() => {
-      const link = document.getElementById('openPortal');
-      const message = document.getElementById('message');
-      const hint = document.getElementById('hint');
-      let opening = false;
-      function openPortal() {
-        if (opening) return;
-        opening = true;
-        message.textContent = 'Opening sign-in...';
-        hint.textContent = 'The portal may take a moment to start.';
-        window.location.replace(link.href);
-      }
-
-      // Open the portal directly even if readiness checks stall.
-      setTimeout(openPortal, 20000);
-      setTimeout(() => {
-        if (opening) return;
-        message.textContent = 'Starting server...';
-        hint.textContent = 'Sign-in will open automatically. This can take about a minute.';
-      }, 900);
-
-      async function probe() {
-        if (opening) return;
-        try {
-          const response = await fetch('/healthz', { cache: 'no-store' });
-          if (response.ok && (await response.json()).ready === true) {
-            openPortal();
-            return;
-          }
-        } catch {
-          // The backend may still be waking up.
-        }
-        if (!opening) setTimeout(probe, 2500);
-      }
-      probe();
-    })();
+    const statusLine = document.getElementById('status');
+    const timer = setTimeout(() => { statusLine.textContent = 'Starting server... This can take about a minute.'; }, 900);
+    fetch('/healthz', {cache:'no-store'}).then(r => r.json()).then(data => {
+      if (!data.ready) throw Error();
+      statusLine.textContent = 'Demo ready';
+    }).catch(() => { statusLine.textContent = 'The demo may take a minute to start.'; })
+      .finally(() => clearTimeout(timer));
   </script>
 </body>
 </html>

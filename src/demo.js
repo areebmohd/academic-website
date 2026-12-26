@@ -30,11 +30,12 @@ async function start() {
     res.set('X-Robots-Tag', 'noindex, nofollow');
     next();
   });
-  app.post(['/api/auth/forgot-password', '/api/auth/reset-password'], (_, res) =>
-    res.status(403).json({ message: 'Password recovery is disabled for this preview.' }));
+  app.all(['/setup.html', '/api/auth/forgot-password', '/api/auth/reset-password',
+    '/api/auth/change-password', '/api/auth/logout-all', '/api/users/students/import-csv'], (_, res) =>
+    res.status(403).json({ message: 'Unavailable in this public demo.' }));
   const { User, Integration } = require('./db/models');
   const portal = createApp();
-  // Only seeded shortcuts accept the public password. Keep private hashes intact.
+  // Public sessions may only use one of these seeded identities.
   const accounts = new Map();
   for (const role of roles) {
     const email = role + '@tuition.edu';
@@ -44,9 +45,7 @@ async function start() {
   portal.locals.demo = {
     accounts,
     payment: (await Integration.findByPk(1)).options,
-    accepts(user, email, password) {
-      return accounts.get(user.id)?.email === email && user.email === email && password === 'ApexDemo2026';
-    },
+    roleIds: new Map([...accounts].map(([id, account]) => [account.role, id])),
   };
   app.use(portal);
   app.listen(Number(process.env.PORT || 3000), '0.0.0.0', () => console.log('Demo ready'));

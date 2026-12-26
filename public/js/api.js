@@ -37,8 +37,16 @@ async function fetchApi(url, options) {
   const method = (options.method || 'GET').toUpperCase();
   const headers = { ...(options.headers || {}) };
 
-  const isFormData = options.body instanceof FormData;
-  if (!isFormData && !headers['Content-Type']) {
+  if (options.body instanceof FormData) {
+    const fields = {};
+    for (const [key, value] of options.body.entries()) {
+      if (value instanceof File) {
+        if (value.size) throw Error('Uploads are disabled in the public demo.');
+      } else fields[key] = value;
+    }
+    options = { ...options, body: JSON.stringify(fields) };
+  }
+  if (!headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
 
@@ -100,34 +108,14 @@ function escapeHtml(value) {
 
 function enhanceFileInputs(root) {
   if (!root) return;
-  const uploadIcon = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>';
-  root.querySelectorAll('input[type="file"]').forEach((input) => {
-    if (input.dataset.enhanced === '1') return;
-    input.dataset.enhanced = '1';
-
-    const label = document.createElement('label');
-    label.className = 'custom-file';
-
-    input.parentNode.insertBefore(label, input);
-    input.classList.add('custom-file-input');
-    label.appendChild(input);
-
-    const btn = document.createElement('span');
-    btn.className = 'custom-file-btn';
-    btn.innerHTML = `${uploadIcon}<span>Upload File</span>`;
-
-    const nameSpan = document.createElement('span');
-    nameSpan.className = 'custom-file-name';
-    nameSpan.textContent = 'No file selected';
-
-    label.appendChild(btn);
-    label.appendChild(nameSpan);
-
-    input.addEventListener('change', () => {
-      const file = input.files && input.files[0];
-      nameSpan.textContent = file ? file.name : 'No file selected';
-      nameSpan.style.color = file ? 'var(--text)' : 'var(--muted)';
-    });
+  root.querySelectorAll('input[type="file"]').forEach(input => {
+    if (input.disabled) return;
+    input.disabled = true;
+    input.hidden = true;
+    input.insertAdjacentHTML('afterend', '<small class="muted">Uploads disabled in demo</small>');
+    if (input.required && input.form) {
+      input.form.querySelectorAll('button[type="submit"]').forEach(btn => { btn.disabled = true; });
+    }
   });
 
   enhanceMonthInputs(root);

@@ -56,6 +56,7 @@ module.exports = function upiRoutes({ recordPayment, checkReference }) {
   router.post('/intent', requirePermission('fees:read_own'), validateBody(payment), async (req, res) => {
     const data = req.validatedBody;
     const { options, fee } = await validateFee(req.authUser, data);
+    if (req.app.locals.demo) return res.json({ payee: options.vpa, name: options.payee });
     const params = { pa: options.vpa, pn: options.payee, am: data.amount.toFixed(2), cu: 'INR', tn: 'Fee ' + fee.id };
     const link = 'upi://pay?' + Object.entries(params).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
     res.json({ link, qr: await QRCode.toDataURL(link, { width: 320 }), payee: options.vpa, name: options.payee });

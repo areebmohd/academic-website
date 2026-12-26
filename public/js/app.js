@@ -136,7 +136,7 @@ function avatarBadgeHtml(user, size = 30) {
 function applyBranding() {
   if (!state.config) return;
   const c = state.config;
-  document.title = `${c.instituteName} | Dashboard`;
+  document.title = 'Academic Website | Public demo';
   const logoEl = document.getElementById('schoolBrandLogo');
   if (logoEl) {
     if (c.logoPath) {
@@ -969,14 +969,12 @@ async function renderStudentsTab() {
           <h3>Enroll New Student</h3>
           <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
             <button type="button" id="openBulkPromoteBtn" class="card-text-link primary">Bulk Promote</button>
-            <button type="button" id="openCsvImportBtn" class="card-text-link primary">Bulk CSV Import</button>
           </div>
         </div>
         <form id="enrollStudentForm" class="form-grid">
           <div class="form-group"><label>Full Name</label><input name="name" class="form-control" placeholder="e.g. Aashutosh Kumar" required /></div>
           <div class="form-group"><label>Email</label><input name="email" type="email" class="form-control" placeholder="e.g. student@institute.edu" required /></div>
           <div class="form-group"><label>Phone</label><input name="phone" class="form-control" placeholder="e.g. 9876543210" /></div>
-          <div class="form-group"><label>Password</label><input name="password" type="password" class="form-control" minlength="6" placeholder="Min 6 characters" required /></div>
           <div class="form-group"><label>${escapeHtml(rollLabel)}</label><input name="roll_number" class="form-control" placeholder="e.g. ACI-001" required /></div>
           <div class="form-group"><label>${escapeHtml(gLabel)}</label><select name="group_id" class="form-control"><option value="">Select ${escapeHtml(gLabel)}</option>${groupOpts}</select></div>
           ${showParent ? `<div class="form-group"><label>${escapeHtml(guardLabel)} Name</label><input name="guardian_name" class="form-control" placeholder="e.g. Rajesh Kumar" /></div>` : ''}
@@ -1185,42 +1183,6 @@ async function renderStudentsTab() {
       }
     });
 
-    document.getElementById('openCsvImportBtn')?.addEventListener('click', () => {
-      const csvModalHtml = `
-        <p style="font-size:13px;color:var(--muted);margin-bottom:12px;">
-          Each student needs a password of at least six characters. Paste CSV with header: <code>name,email,phone,roll_number,group_id,guardian_name,guardian_phone,password</code>
-        </p>
-        <form id="csvImportForm">
-          <div class="form-group">
-            <label>Default ${escapeHtml(gLabel)} (optional)</label>
-            <select name="default_group_id" class="form-control"><option value="">None</option>${groupOpts}</select>
-          </div>
-          <div class="form-group">
-            <label>CSV Data</label>
-            <textarea name="csv" class="form-control" rows="6" placeholder="name,email,phone,roll_number,group_id,guardian_name,guardian_phone,password" required></textarea>
-          </div>
-          <div class="modal-actions">
-            <button type="button" id="cancelCsvBtn" class="btn btn-accent">Cancel</button>
-            <button type="submit" class="btn btn-primary">Import Students</button>
-          </div>
-        </form>
-      `;
-      openModal('Bulk CSV Student Import', csvModalHtml, { wide: true });
-      document.getElementById('cancelCsvBtn')?.addEventListener('click', closeModal);
-      document.getElementById('csvImportForm')?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        try {
-          const fd = Object.fromEntries(new FormData(e.target).entries());
-          if (!fd.default_group_id) delete fd.default_group_id;
-          const res = await apiRequest('/api/users/students/import-csv', { method: 'POST', body: JSON.stringify(fd) });
-          closeModal();
-          showFeedback(res.message);
-          loadActiveTab();
-        } catch (err) {
-          showFeedback(err.message, 'error');
-        }
-      });
-    });
 
     document.querySelectorAll('.stu-move-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1324,7 +1286,6 @@ async function renderUsersTab(roleFilter = null) {
         <div class="form-group"><label>Full Name</label><input name="name" class="form-control" placeholder="e.g. Prof. Aarav Mehta" required /></div>
         <div class="form-group"><label>Email</label><input name="email" type="email" class="form-control" placeholder="e.g. teacher@institute.edu" required /></div>
         <div class="form-group"><label>Phone</label><input name="phone" class="form-control" placeholder="e.g. 9876543210" /></div>
-        <div class="form-group"><label>Password</label><input name="password" type="password" class="form-control" minlength="6" placeholder="Min 6 characters" required /></div>
         <div class="form-group" style="grid-column:1 / -1;">
           <label>Assign Roles</label>
           <div class="role-check-group">
@@ -1862,7 +1823,7 @@ async function renderAccount() {
   const isAdmin = hasPerm('users:manage');
   const docs = p.documents || [];
 
-  setHeader('My Account & Profile', 'Manage your profile, documents, password, and active sessions');
+  setHeader('My Account & Profile', 'Explore your sample profile and academic details');
 
   const docRows = docs
     .map(
@@ -1950,15 +1911,6 @@ async function renderAccount() {
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-header"><h3>Change Password &amp; Session Security</h3></div>
-      <form id="changePasswordForm" class="form-grid" style="margin-bottom:16px;">
-        <div class="form-group"><label>Current Password</label><input name="current_password" type="password" class="form-control" placeholder="Enter current password" required /></div>
-        <div class="form-group"><label>New Password (min 6 chars)</label><input name="new_password" type="password" class="form-control" minlength="6" placeholder="Min 6 characters" required /></div>
-        <div class="form-group"><button type="submit" class="btn btn-primary btn-full">Update Password</button></div>
-      </form>
-      <button type="button" id="logoutAllBtn" class="btn btn-danger">Log Out From All Sessions</button>
-    </div>
   `;
 
   document.getElementById('avatarUploadForm')?.addEventListener('submit', async (e) => {
@@ -2012,30 +1964,6 @@ async function renderAccount() {
     });
   });
 
-  document.getElementById('changePasswordForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    try {
-      await apiRequest('/api/auth/change-password', {
-        method: 'POST',
-        body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())),
-      });
-      e.target.reset();
-      showFeedback('Password updated successfully');
-    } catch (err) {
-      showFeedback(err.message, 'error');
-    }
-  });
-
-  document.getElementById('logoutAllBtn').addEventListener('click', () => {
-    openConfirmModal('Are you sure you want to log out from all sessions?', async () => {
-      try {
-        await apiRequest('/api/auth/logout-all', { method: 'POST' });
-        window.location.href = '/';
-      } catch (err) {
-        showFeedback(err.message, 'error');
-      }
-    });
-  });
 }
 
 function renderSettings() {
@@ -2334,7 +2262,7 @@ async function renderPtmTab(slotType = 'doubt') {
             </select>
           </div>
           <div class="form-group" style="grid-column:1 / -1;"><label>Meeting Link or Room</label>
-            <input type="text" id="ptmLink" class="form-control" placeholder="Zoom or Meet link or Room number (optional)" />
+            <input type="text" id="ptmLink" class="form-control" placeholder="Room number only (demo)" />
           </div>
           <div style="grid-column:1 / -1;">
             <button type="submit" class="btn btn-primary">Publish Slot</button>

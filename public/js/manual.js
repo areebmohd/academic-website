@@ -83,12 +83,13 @@ const manual = (() => {
         ${saved && local === saved ? '<p class="muted">The saved number includes a different country code. To change it, enter the new code and local number separately.</p>' : ''}
       </div>
       <h3>UPI fee payments</h3>${check('upi','Accept manual UPI payments', o.upi)}
-      <p class="muted">Verify the institute account before enabling. Staff must match every payment against the bank statement.</p>
+      <p class="muted">Sample details are locked. No money is transferred in this demo.</p>
       <div class="manual-grid">${field('vpa','Institute UPI ID', o.vpa, 'placeholder="institute@bank"')}
       ${field('payee','Account holder name', o.payee)}</div>
       ${check('partial','Allow partial UPI payments', o.partial)}
       <div>${primary('Save integrations')}</div></form>`;
     const form = byId('manualSettings');
+    for (const key of ['phone','prefix','vpa','payee']) form.elements[key].readOnly = true;
     const { prefix: code, phone: number } = form.elements;
     for (const input of [code, number]) {
       input.addEventListener('input', () => {
@@ -129,7 +130,7 @@ const manual = (() => {
       ${groups.map(g => option(g.id, [g.name,g.section].filter(Boolean).join(' • '), g.id === item.group_id)).join('')}</select></label>
       ${field('name','WhatsApp group name', item.name, 'required maxlength="100" placeholder="Semester 4 · Mathematics"')}
       <label>Audience<select class="form-control" name="audience">${option('students','Students')}${option('parents','Parents',item.audience === 'parents')}</select></label>
-      ${field('invite','Invite URL (optional)', item.invite, 'type="url" placeholder="https://chat.whatsapp.com/…"')}
+      <input type="hidden" name="invite" value=""><p class="muted">External invitations are disabled in this demo.</p>
       ${check('visible','Show join link to enrolled students (student groups only)', item.visible)}
       <p class="muted">Parent invitations stay with staff. Use one entry per class, subject or parent chat.</p>
       ${primary('Save group')}`, async data => {
@@ -187,21 +188,9 @@ const manual = (() => {
     }
     const form = modal(student ? 'Private WhatsApp message' : 'Share with a WhatsApp group', `
       <label>${student ? html(student.user?.name) : 'Suggested group'}<select class="form-control" name="recipient">${choices.join('')}</select></label>
-      <label>Message<textarea class="form-control" rows="6" maxlength="1400" required name="message">${html(state.config.instituteName + '\n' + text + '\n' + (location.hostname === 'academic-website-demo-11b0.onrender.com' ? 'https://demo-academic-portal.onrender.com' : location.origin) + '/')}</textarea></label>
-      <p class="muted" id="waHelp">${student ? 'Confirm the recipient and their consent before sending.' : 'Select the matching group in WhatsApp, then press Send. Keep student details out of group chats.'}</p>
-      <div class="manual-line"><button type="button" class="card-text-link primary" id="copyMessage">Copy message</button>${primary('Open WhatsApp')}</div>`, data => {
-      if (!data.message.trim()) throw Error('Enter a message');
-      window.open('https://wa.me/' + (student ? data.recipient : '') + '?text=' + encodeURIComponent(data.message), '_blank', 'noopener,noreferrer');
-    });
-    if (!student) {
-      const updateHint = () => {
-        const target = links.find(l => l.id === Number(form.elements.recipient.value));
-        byId('waHelp').textContent = (target ? 'Select “' + target.name + '”' : 'Choose the group') +
-          ' in WhatsApp, then press Send. Keep student details out of group chats.';
-      };
-      form.elements.recipient.addEventListener('change', updateHint);
-      updateHint();
-    }
+      <label>Message<textarea class="form-control" rows="6" maxlength="1400" required name="message">${html(state.config.instituteName + '\n' + text)}</textarea></label>
+      <p class="muted">Preview only. No WhatsApp messages will be sent.</p>
+      <div class="manual-line"><button type="button" class="card-text-link primary" id="copyMessage">Copy message</button>${primary('Done')}</div>`, async () => {});
     byId('copyMessage').onclick = async e => {
       try { await navigator.clipboard.writeText(form.elements.message.value); e.target.textContent = 'Copied'; }
       catch { form.elements.message.select(); e.target.textContent = 'Select Copy on your device'; }
@@ -246,39 +235,20 @@ const manual = (() => {
   }
 
   function pay(fee, balance) {
-    modal('Pay by UPI', `<strong>${html(fee.title)} · ₹${balance} outstanding</strong>
+    modal('UPI payment demo', `<strong>${html(fee.title)} · ₹${balance} outstanding</strong>
       ${field('amount','Amount in INR',balance, 'type="number" min="0.01" step="0.01" required max="' + balance + '"' + (options.partial ? '' : ' readonly'))}
-      <p class="muted">Already paid? Continue to submit your reference without paying again.</p>
+      <p class="muted">Simulation only. Do not make a payment or enter real bank information.</p>
       ${primary('Continue')}`, async data => {
       const payment = { amount: Number(data.amount), fee_assignment_id: fee.id };
       const intent = await send('/api/fees/upi/intent', payment);
-      modal('UPI payment · ₹' + payment.amount.toFixed(2), `
-        <div class="manual-qr"><strong>${html(intent.name)}</strong><div>${html(intent.payee)}</div>
-        <img alt="UPI payment QR" src="${html(intent.qr)}">
-        <div class="manual-line"><button type="button" class="card-text-link primary" id="copyUpi">Copy UPI ID</button>
-        <a class="btn btn-primary" href="${html(intent.link)}">Open UPI app</a></div></div>
-        <p class="muted">Check the payee and pay once. Enter your bank reference for verification.</p>
-        ${field('reference','UPI reference / UTR', '', 'required pattern="[A-Za-z0-9]{8,35}" maxlength="35" placeholder="8–35 letters or digits"')}
-        <div class="manual-upload"><label for="upiProof">Screenshot (optional) · PNG or JPEG up to 1 MB</label>
-        <input id="upiProof" type="file" name="proof" accept="image/png,image/jpeg"></div>
-        ${primary('Submit for verification')}`, async ({ reference, proof }) => {
-        const payload = { ...payment, payee: intent.payee, reference };
-        if (proof?.size) {
-          if (proof.size > 1048576 || !['image/png','image/jpeg'].includes(proof.type)) throw Error('Choose a PNG or JPEG under 1 MB.');
-          payload.proof = await new Promise((resolve,reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result);
-            reader.onerror = () => reject(Error('Could not read the screenshot'));
-            reader.readAsDataURL(proof);
-          });
-        }
-        await send('/api/fees/upi', payload);
-        await done('Submitted for verification. Please do not pay again.');
+      const reference = 'DEMO' + Date.now();
+      modal('UPI payment demo', `
+        <p class="muted">No money is transferred. Submit a fictional reference to preview verification.</p>
+        <strong>Sample reference: ${html(reference)}</strong>
+        ${primary('Submit sample for verification')}`, async () => {
+        await send('/api/fees/upi', { ...payment, payee: intent.payee, reference });
+        await done('Sample submitted for verification.');
       });
-      byId('copyUpi').onclick = async e => {
-        try { await navigator.clipboard.writeText(intent.payee); e.target.textContent = 'Copied'; }
-        catch { e.target.textContent = intent.payee; }
-      };
     });
   }
   function loadFees(items, [config, history]) {

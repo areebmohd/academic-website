@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Apex Coaching Institute | Sign In</title>
+  <title>Academic Website | Public demo</title>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body class="auth-page">
@@ -17,114 +17,33 @@
     </div>
 
     <div class="hero-copy">
-      <h1>Your coaching portal</h1>
+      <h1>Coaching portal demo</h1>
       <p id="heroDesc">
-        Sign in to access your batches, live timetable, attendance, fee receipts, exam results, and academic records.
+        Explore sample batches, live timetable, attendance, fee receipts, exam results, and academic records.
       </p>
     </div>
 
     <div id="heroFooter" class="hero-footer">
-      Apex Coaching Institute &bull; Coaching Portal
+      Academic Website &bull; Public demo
     </div>
   </section>
 
   <section class="auth-panel">
     <div class="auth-card">
       <div class="auth-header">
-        <h2>Welcome back</h2>
-        <p>Select a demo role below to fill both fields.</p>
+        <h2>Choose a demo role</h2>
+        <p>Explore Academic Website with a fictional coaching institute. No account or payment required.</p>
       </div>
-
-      <div id="loginError" class="alert alert-error"></div>
-      <div id="loginSuccess" class="alert alert-success"></div>
-
-      <form id="loginForm">
-        <div class="form-group">
-          <label for="identifier">Email or Phone Number</label>
-          <input
-            type="text"
-            id="identifier"
-            class="form-control"
-            placeholder="Email or phone number"
-            required
-          />
-        </div>
-
-        <div class="form-group">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <label for="password" style="margin-bottom:0;">Password</label>
-            <button type="button" hidden id="forgotBtn" class="card-text-link primary" style="font-size:12px;">
-              Forgot Password?
-            </button>
-          </div>
-          <input
-            type="password"
-            id="password"
-            class="form-control"
-            placeholder="Enter your password"
-            required
-          />
-        </div>
-
-        <button type="submit" id="loginBtn" class="btn btn-primary btn-full" style="margin-top:6px;">
-          Sign In
-        </button>
-      </form>
-      <div class="demo-role-row" role="group" aria-label="Demo sign-in options">
-        <button type="button" class="card-text-link primary demo-role-btn" data-demo-role="admin" aria-pressed="false">Admin</button>
-        <button type="button" class="card-text-link primary demo-role-btn" data-demo-role="teacher" aria-pressed="false">Teacher</button>
-        <button type="button" class="card-text-link primary demo-role-btn" data-demo-role="student" aria-pressed="false">Student</button>
+      <div style="display:grid;gap:12px">
+        <button class="btn btn-primary" data-role="admin">Explore as Admin</button>
+        <button class="btn btn-secondary" data-role="teacher">Explore as Teacher</button>
+        <button class="btn btn-secondary" data-role="student">Explore as Student</button>
       </div>
-      <p class="demo-box">Shared demo. Others can see your edits and uploads. Use sample data only. Changes reset on server restart.</p>
+      <p class="demo-box">This public demo is shared. Others can see your changes. Use fictional data only. Changes reset when the server restarts.</p>
+      <p id="demoStatus" class="demo-box" role="status"></p>
     </div>
   </section>
-
-  <div id="forgotModal" class="modal-overlay" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3>Reset Password via OTP</h3>
-        <button type="button" id="closeForgotModal" class="btn-icon-close" aria-label="Close">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-      </div>
-      <div class="modal-body">
-        <div id="forgotError" class="alert alert-error"></div>
-        <div id="forgotInfo" class="alert alert-success"></div>
-
-        <form id="forgotRequestForm">
-          <div class="form-group">
-            <label>Registered Email</label>
-            <input id="forgotEmail" type="email" class="form-control" placeholder="e.g. you@institute.edu" required />
-          </div>
-          <div class="modal-actions">
-            <button type="button" id="cancelForgotStep1" class="btn btn-accent">Cancel</button>
-            <button type="submit" id="sendOtpBtn" class="btn btn-primary">Send OTP</button>
-          </div>
-        </form>
-
-        <form id="forgotResetForm" style="display: none;">
-          <div class="form-group">
-            <label>6-Digit OTP</label>
-            <input id="resetOtp" class="form-control" maxlength="6" placeholder="e.g. 123456" required />
-          </div>
-          <div class="form-group">
-            <label>New Password (min 6 chars)</label>
-            <input id="resetNewPassword" type="password" class="form-control" minlength="6" placeholder="Min 6 characters" required />
-          </div>
-          <div class="form-group">
-            <label>Confirm Password</label>
-            <input id="resetConfirmPassword" type="password" class="form-control" minlength="6" placeholder="Re-enter new password" required />
-          </div>
-          <div class="modal-actions">
-            <button type="button" id="cancelForgotStep2" class="btn btn-accent">Cancel</button>
-            <button type="submit" class="btn btn-primary">Reset Password</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
-
   <script src="/js/api.js"></script>
-  <script src="/js/login.js?v=demo2"></script>
+  <script src="/js/login.js?v=roles1"></script>
 </body>
 </html>

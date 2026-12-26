@@ -52,21 +52,23 @@ router.get('/csrf', (req, res) => {
   return res.json({ csrfToken });
 });
 
-router.post('/login', authLimiter, validateBody(loginSchema), async (req, res, next) => {
+const roleSchema = z.object({ role: z.enum(['admin', 'teacher', 'student']) }).strict();
+router.post('/login', authLimiter, (req, res, next) =>
+  validateBody(req.app.locals.demo ? roleSchema : loginSchema)(req, res, next), async (req, res, next) => {
   try {
+    const demo = req.app.locals.demo;
     const rawId = (req.validatedBody.identifier || req.validatedBody.email || '').trim();
     const { password } = req.validatedBody;
     const normalizedEmail = rawId.toLowerCase();
 
     const user = await User.findOne({
-      where: {
+      where: demo ? { id: demo.roleIds.get(req.validatedBody.role) } : {
         [Op.or]: [{ email: normalizedEmail }, { phone: rawId }],
       },
       include: [{ model: Role, as: 'roles', through: { attributes: [] } }],
     });
 
-    if (!user || (!req.app.locals.demo?.accepts(user, normalizedEmail, password)
-        && !await bcrypt.compare(password, user.password_hash))) {
+    if (!user || (!demo && !await bcrypt.compare(password, user.password_hash))) {
       return sendError(res, 401, 'INVALID_CREDENTIALS', 'Invalid email/phone or password');
     }
 

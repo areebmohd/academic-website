@@ -73,6 +73,17 @@ function createApp() {
 
   // CSRF protection on all mutating /api routes
   app.use('/api', csrfProtect);
+  app.use('/api', (req, res, next) => {
+    if (!app.locals.demo || ['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    if (req.is('multipart/form-data') || req.body?.proof || req.body?.invite || /(?:https?:|www\.|data:|javascript:|upi:|chat\.whatsapp\.com)/i.test(JSON.stringify(req.body))) {
+      return res.status(403).json({ message: 'External links and uploads are disabled in this demo.' });
+    }
+    next();
+  });
+  app.post('/api/users', (req, res, next) => {
+    if (app.locals.demo && req.body) req.body.password = require('node:crypto').randomUUID();
+    next();
+  });
 
   app.use('/api/setup', setupRoutes);
   app.use('/api/auth', authRoutes);

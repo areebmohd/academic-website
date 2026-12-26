@@ -57,6 +57,7 @@ function createImageUpload(maxSizeMb = 2) {
     storage,
     limits: { fileSize: maxSizeMb * 1024 * 1024 },
     fileFilter: (req, file, cb) => {
+      if (req.app.locals.demo) return cb(Object.assign(new Error('Uploads are disabled in the demo.'), { code: 'UPLOAD_ERROR' }));
       if (!ALLOWED_IMAGE_MIMES.has(file.mimetype)) {
         return cb(Object.assign(new Error('Only PNG, JPG, or WebP images are allowed'), { code: 'UPLOAD_ERROR' }));
       }
@@ -70,6 +71,7 @@ function createDocUpload(maxSizeMb = 5) {
     storage,
     limits: { fileSize: maxSizeMb * 1024 * 1024 },
     fileFilter: (req, file, cb) => {
+      if (req.app.locals.demo) return cb(Object.assign(new Error('Uploads are disabled in the demo.'), { code: 'UPLOAD_ERROR' }));
       if (!ALLOWED_DOC_MIMES.has(file.mimetype)) {
         return cb(Object.assign(new Error('Only PDF, PNG, JPG, or WebP files are allowed'), { code: 'UPLOAD_ERROR' }));
       }
