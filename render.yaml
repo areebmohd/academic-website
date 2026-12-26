@@ -2,7 +2,7 @@ services:
   - type: web
     name: academic-website-demo
     runtime: node
-    branch: client-demo
+    branch: demo
     plan: free
     region: singapore
     buildCommand: npm ci --omit=dev

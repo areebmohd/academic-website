@@ -2,7 +2,7 @@ services:
   - type: web
     name: academic-portal-preview
     runtime: static
-    branch: client-demo
+    branch: demo
     buildCommand: node preview/build.js
     staticPublishPath: ./preview/dist
     autoDeployTrigger: "off"

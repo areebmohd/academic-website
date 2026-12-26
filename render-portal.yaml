@@ -2,25 +2,25 @@ services:
   - type: web
     name: demo-academic-portal
     runtime: static
-    branch: client-demo
+    branch: demo
     autoDeployTrigger: "off"
     buildCommand: node preview/build.js
     staticPublishPath: ./preview/dist
     envVars:
       - key: PORTAL_URL
-        value: https://academic-website-demo-11b0.onrender.com
+        sync: false
       - key: SKIP_INSTALL_DEPS
         value: "true"
     routes:
       - type: rewrite
         source: /api/*
-        destination: https://academic-website-demo-11b0.onrender.com/api/*
+        destination: https://your-render-service.onrender.com/api/*
       - type: rewrite
         source: /uploads/*
-        destination: https://academic-website-demo-11b0.onrender.com/uploads/*
+        destination: https://your-render-service.onrender.com/uploads/*
       - type: rewrite
         source: /verify/*
-        destination: https://academic-website-demo-11b0.onrender.com/verify/*
+        destination: https://your-render-service.onrender.com/verify/*
       - type: rewrite
         source: /healthz
-        destination: https://academic-website-demo-11b0.onrender.com/healthz
+        destination: https://your-render-service.onrender.com/healthz
